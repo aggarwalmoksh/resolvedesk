@@ -65,12 +65,24 @@ test('triage keeps its Azure contract and does not leak provider error bodies', 
     status: 429,
     message: 'Azure returned HTTP 429.',
   });
+  reply = () => new Response('private invalid json', { status: 200 });
+  await assert.rejects(classifyComplaint('Where is my order?'), {
+    message: 'Azure returned an invalid response.',
+  });
   reply = () => Response.json({ choices: [{ message: { content: 'private malformed context' } }] });
   await assert.rejects(classifyComplaint('Where is my order?'), {
     message: 'Azure returned malformed structured JSON.',
   });
   reply = () => azureReply({ ...expected, priority: 'unrecognized' });
   await assert.rejects(classifyComplaint('Where is my order?'), /invalid triage result/);
+  reply = () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      throw new DOMException('Body read timed out', 'TimeoutError');
+    },
+  });
+  await assert.rejects(classifyComplaint('Where is my order?'), { name: 'TimeoutError' });
   reply = () => { throw new DOMException('Request timed out', 'TimeoutError'); };
   await assert.rejects(classifyComplaint('Where is my order?'), { name: 'TimeoutError' });
 

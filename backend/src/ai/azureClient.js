@@ -39,8 +39,11 @@ export async function requestAzureJson({ messages, schemaName, schema }) {
   let body;
   try {
     body = await response.json();
-  } catch {
-    throw new Error('Azure returned an invalid response.');
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new Error('Azure returned an invalid response.');
+    }
+    throw error;
   }
   const content = body?.choices?.[0]?.message?.content;
   if (!content) throw new Error('Azure returned no structured result.');
