@@ -51,6 +51,21 @@ app.get('/ready', (req, res) => {
   res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
 });
 
+// Policy rollouts have their own readiness check so existing workers can keep serving.
+app.get('/ready/policies', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const [heads, search] = await Promise.all([
+      supabase.from('workspace_policy_heads').select('published_version,published_audience').limit(0),
+      supabase.rpc('search_workspace_policies', { p_org: null, p_audience: 'staff', p_query: 'readiness' }),
+    ]);
+    if (!heads.error && !search.error) return res.json({ status: 'ready' });
+  } catch {
+    // A missing client or unavailable database affects only this readiness signal.
+  }
+  res.status(503).json({ status: 'not_ready' });
+});
+
 app.use(clerkMiddleware({
   secretKey: CLERK_SECRET_KEY,
   publishableKey: CLERK_PUBLISHABLE_KEY
@@ -103,16 +118,6 @@ app.use((err, req, res, next) => {
     ...(isProduction ? {} : { details: err.errors?.map(item => item.message || item.code) })
   });
 });
-
-// Probe through the same PostgREST connection the running service uses.
-const schemaCheck = await supabase?.from('workspace_policy_versions')
-  .select('org_id,policy_id,version,title,body,audience,status').limit(0);
-const searchCheck = await supabase?.rpc('search_workspace_policies', {
-  p_org: null, p_audience: 'staff', p_query: 'readiness',
-});
-if (!schemaCheck || schemaCheck.error || !searchCheck || searchCheck.error) {
-  throw new Error('Workspace policy schema unavailable. Check Supabase connectivity and run npm run db:deploy before starting this release.');
-}
 
 const server = app.listen(PORT, async () => {
   console.log(`\n=============================================================`);

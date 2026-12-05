@@ -12,6 +12,11 @@ const newPolicy = () => ({
   body: '',
   audience: 'customer',
 });
+function publication(row) {
+  if (!row.published_version) return 'No published revision';
+  const audience = row.published_audience === 'customer' ? 'Customer-shareable' : 'Internal team only';
+  return `Published v${row.published_version} · ${audience}`;
+}
 export function PoliciesPage() {
   const { org, user } = useAuth();
   if (user?.role !== 'owner') return <Navigate to="/app" replace />;
@@ -76,10 +81,13 @@ function PolicyEditor() {
         row,
         ...old.filter((p) => p.policy_id !== row.policy_id),
       ]);
-      setDraft(local => local === draft ? row : { ...local, version: row.version });
+      setDraft(local => local === draft ? row : { ...local, version: row.version, published_version: row.published_version, published_audience: row.published_audience });
       setNotice(status === 'published' ? 'Policy published.' : 'Draft saved.');
     } catch (e) {
-      if (e.status === 409 && e.current) setConflict(e.current);
+      if (e.status === 409 && e.current) {
+        setConflict(e.current);
+        setRows(old => [e.current, ...old.filter(p => p.policy_id !== e.current.policy_id)]);
+      }
       setNotice(e.message);
     } finally {
       setSaving(false);
@@ -120,7 +128,7 @@ function PolicyEditor() {
                   setNotice('');
                 }}
               >
-                {p.title} · {p.status} · v{p.version}
+                {p.title} · {p.status} · v{p.version}<br />{publication(p)}
               </button>
             ))}
           </div>
@@ -130,6 +138,7 @@ function PolicyEditor() {
             <h2>{draft.version ? 'Edit policy' : 'Add policy'}</h2>
           </div>
           <form className="rd-form" onSubmit={save}>
+            <p>{publication(conflict || draft)}</p>
             <input ref={fileInput} type="file" hidden accept=".txt,.docx,.pdf" onChange={readFile} />
             <button type="button" className="rd-secondary" disabled={busy} onClick={() => {
               if ((draft.title || draft.body) && !window.confirm('Open a new policy from a document? Unsaved edits will be replaced.')) return;
@@ -182,7 +191,7 @@ function PolicyEditor() {
               <p>{conflict.title} · {conflict.audience} · {conflict.status}</p>
               <pre style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{conflict.body}</pre>
               <button type="button" onClick={() => {
-                setDraft(local => ({ ...local, version: conflict.version }));
+                setDraft(local => ({ ...local, version: conflict.version, published_version: conflict.published_version, published_audience: conflict.published_audience }));
                 setConflict(null);
                 setNotice('Your edits are ready to review and save as a new revision.');
               }}>Keep my edits and continue</button>

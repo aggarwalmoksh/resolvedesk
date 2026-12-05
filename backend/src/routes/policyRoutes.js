@@ -11,7 +11,7 @@ router.get('/', async (req, res, next) => {
     const latest = new Map();
     let after;
     while (true) {
-      let query = supabase.from(table).select('*').eq('org_id', req.org.id)
+      let query = supabase.from('workspace_policy_heads').select('*').eq('org_id', req.org.id)
         .order('policy_id').order('version', { ascending: false }).limit(100);
       if (after) query = query.gt('policy_id', after);
       const { data, error } = await query;
@@ -51,7 +51,7 @@ router.post('/', async (req, res, next) => {
         .status(400)
         .json({ error: 'Check the policy title, text, audience and version.' });
     const readLatest = () => supabase
-      .from(table)
+      .from('workspace_policy_heads')
       .select('*')
       .eq('org_id', req.org.id)
       .eq('policy_id', policy_id)
@@ -90,7 +90,11 @@ router.post('/', async (req, res, next) => {
       return res
         .status(503)
         .json({ error: 'Could not save this revision. Reload and retry.' });
-    res.status(201).json({ data });
+    res.status(201).json({ data: {
+      ...data,
+      published_version: status === 'published' ? data.version : current.data?.published_version ?? null,
+      published_audience: status === 'published' ? audience : current.data?.published_audience ?? null,
+    } });
   } catch (error) {
     next(error);
   }

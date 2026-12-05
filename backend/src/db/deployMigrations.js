@@ -85,6 +85,11 @@ try {
       ${readFileSync(new URL('./migrations/add_workspace_policies.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('workspace_policies_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='policy_publication_readback_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_policy_publication_readback.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('policy_publication_readback_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 
