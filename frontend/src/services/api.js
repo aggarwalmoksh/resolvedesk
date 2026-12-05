@@ -91,6 +91,7 @@ async function request(path, options = {}) {
 
 export const api = {
   getMe: () => request('/auth/me'),
+  renameOrganization: name => request('/organization', { method: 'PATCH', body: JSON.stringify({ name }) }),
   onboardBusiness: (businessName, idempotencyKey) =>
     request('/auth/onboard-business', { method: 'POST', body: JSON.stringify({ businessName }), idempotencyKey }),
   getPendingInvitations: () => request('/auth/pending-invitations'),

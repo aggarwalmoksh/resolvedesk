@@ -20,14 +20,9 @@ export function PageLoader() {
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-        className="flex items-center gap-2.5 select-none"
+        className="rd-brand select-none"
       >
-        <div className="h-6 w-6 rounded-md bg-brand-500 text-white flex items-center justify-center text-xs font-semibold shadow-xs">
-          R
-        </div>
-        <span className="text-sm font-semibold tracking-tight text-text-primary">
-          ResolveDesk
-        </span>
+        ResolveDesk
       </motion.div>
     </div>
   );

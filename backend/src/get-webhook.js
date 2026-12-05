@@ -1,7 +1,7 @@
 import { BOT_TOKEN } from './config.js';
 
 if (!BOT_TOKEN) {
-  console.error('❌ CRITICAL ERROR: TELEGRAM_BOT_TOKEN is missing in the .env file!');
+  console.error('CRITICAL ERROR: TELEGRAM_BOT_TOKEN is missing in the .env file!');
   process.exit(1);
 }
 
@@ -18,10 +18,10 @@ async function getWebhookInfo() {
         console.warn(`\n⚠️ Note: Telegram reported a recent delivery error: "${data.result.last_error_message}"`);
       }
     } else {
-      console.error('❌ Telegram error:', data);
+      console.error('Telegram error:', data);
     }
   } catch (err) {
-    console.error('❌ Connection to Telegram API failed:', err.message || err);
+    console.error('Connection to Telegram API failed:', err.message || err);
   }
 }
 

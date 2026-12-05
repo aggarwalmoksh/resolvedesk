@@ -114,6 +114,12 @@ export const AuthProvider = ({ children }) => {
     return data;
   }, [getToken]);
 
+  const renameOrganization = async (name) => {
+    const updated = await api.renameOrganization(name);
+    setOrg(previous => previous?.id === updated.id ? { ...previous, name: updated.name } : previous);
+    return updated;
+  };
+
   const signOut = async () => {
     if (signingOut) return;
     requestVersion.current++;
@@ -157,6 +163,7 @@ export const AuthProvider = ({ children }) => {
         onboardBusiness,
         completeInvitation,
         signOut,
+        renameOrganization,
         can,
         syncMemberPermissions,
       }}

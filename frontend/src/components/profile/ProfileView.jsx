@@ -1,6 +1,7 @@
 import React from 'react';
+import { ActionButton } from '../../ui/ActionButton';
 import { useClerk } from '@clerk/react';
-import { ArrowUpRight, Building2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { Building2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { initials } from '../../lib/format';
 import { PageHeading } from '../../workspace/controls';
@@ -21,9 +22,7 @@ export function ProfileView() {
             <span className="rd-profile-avatar rd-initial" aria-hidden="true">{initials(displayName)}</span>}
           <h2>{displayName}</h2>
           {email && <p>{email}</p>}
-          <button type="button" className="rd-primary" onClick={() => openUserProfile()}>
-            <UserRound aria-hidden /> Manage profile <ArrowUpRight aria-hidden />
-          </button>
+          <ActionButton label="Manage profile" hover="Edit account details" pressed="Opening profile…" icon={UserRound} onClick={() => openUserProfile()} />
         </div>
       </section>
       <div className="rd-account-details">

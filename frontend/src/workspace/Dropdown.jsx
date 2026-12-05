@@ -2,13 +2,14 @@ import React, { useId, useState } from 'react';
 import { autoUpdate, flip, FloatingFocusManager, offset, shift, useClick, useDismiss, useFloating, useInteractions, useRole } from '@floating-ui/react';
 import { Check, ChevronDown } from 'lucide-react';
 
-export function Dropdown({ label, children, disabled = false, title, chevron = true }) {
+export function Dropdown({ label, children, disabled = false, title, chevron = true, strategy = 'absolute' }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const { refs, floatingStyles, context, placement } = useFloating({
     open,
     onOpenChange: setOpen,
     placement: 'bottom-start',
+    strategy,
     middleware: [offset(7), flip({ padding: 8 }), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   });

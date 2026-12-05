@@ -36,14 +36,7 @@ export const Sidebar = ({ activeTab, setActiveTab }) => {
       >
         {/* Logo */}
         <div className="px-5 h-16 flex items-center border-b border-border-default">
-          <a href="/app" className="flex items-center gap-2.5 group">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-500 text-white text-xs font-semibold shadow-xs">
-              R
-            </div>
-            <span className="text-base font-semibold text-text-primary tracking-tight">
-              ResolveDesk
-            </span>
-          </a>
+          <a href="/app" className="rd-brand">ResolveDesk</a>
         </div>
 
         {/* Nav items */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Send, X } from 'lucide-react';
+import { ActionButton, holdActionResult } from '../../ui/ActionButton';
+import { Check, NotebookPen, Send, UserPlus, X } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL, timeAgo } from '../../lib/format';
@@ -50,6 +51,8 @@ function Conversation({ complaint, onClose }) {
     if (text.trim()) perform('reply', async () => {
       await replyToComplaint(id, text.trim(), user?.name);
       setText('');
+      setBusy('reply-saved');
+      await holdActionResult();
     });
   }
 
@@ -93,7 +96,7 @@ function Conversation({ complaint, onClose }) {
           {canManage && <button type="button" disabled={Boolean(busy)} aria-label={`Remove ${member.name || member.email} from ticket`}
             onClick={() => perform('collaborator', () => changeCollaborator(id, [member.id], false))}><X aria-hidden /></button>}
         </span>)}
-        {canManage && availableCollaborators.length > 0 && <Dropdown label="Add collaborators" disabled={Boolean(busy)}>
+        {canManage && (availableCollaborators.length > 0 || busy.startsWith('collaborator')) && <Dropdown label="Add collaborators" disabled={Boolean(busy)}>
           {close => <div className="rd-collaborator-picker">
             <div className="rd-collaborator-options">
               {availableCollaborators.map(member => <label key={member.id}>
@@ -107,12 +110,15 @@ function Conversation({ complaint, onClose }) {
                 <span>{member.name || member.email}</span>
               </label>)}
             </div>
-            <button type="button" className="rd-primary" disabled={!selectedIds.length || Boolean(busy)}
+            <ActionButton label={selectedIds.length ? `Add ${selectedIds.length} selected` : 'Add selected'} hover="Add to complaint" pressed="Adding teammates…" pending="Adding…" success="Collaborators added"
+              state={busy === 'collaborator-added' ? 'success' : busy === 'collaborator' ? 'pending' : undefined} icon={UserPlus} disabled={!selectedIds.length || Boolean(busy)}
               onClick={() => perform('collaborator', async () => {
                 await changeCollaborator(id, selectedIds, true);
+                setBusy('collaborator-added');
+                await holdActionResult();
                 setSelectedCollaborators([]);
                 close();
-              })}>{selectedIds.length ? `Add ${selectedIds.length} selected` : 'Add selected'}</button>
+              })} />
           </div>}
         </Dropdown>}
       </div>
@@ -131,7 +137,8 @@ function Conversation({ complaint, onClose }) {
     {conversation && can('can_reply') && <form className="rd-composer" onSubmit={send}>
       <textarea aria-label="Telegram reply" rows={3} placeholder="Reply to the customer on Telegram…" value={text} onChange={event => setText(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send(event); }} />
-      <button className="rd-primary" disabled={Boolean(busy) || !text.trim()}>{busy === 'reply' ? 'Sending…' : 'Send reply'} <Send aria-hidden /></button>
+      <ActionButton type="submit" label="Send reply" hover="Send to chat" pressed="Sending reply…" pending="Sending…" success="Reply saved" icon={Send} effect="flight"
+        state={busy === 'reply-saved' ? 'success' : busy === 'reply' ? 'pending' : undefined} disabled={Boolean(busy) || !text.trim()} />
     </form>}
     {!conversation && <form className="rd-composer" onSubmit={event => {
       event.preventDefault();
@@ -139,11 +146,14 @@ function Conversation({ complaint, onClose }) {
       perform('note', async () => {
         await addComplaintNote(id, note.trim());
         setNote('');
+        setBusy('note-saved');
+        await holdActionResult();
       });
     }}>
       <textarea aria-label="Private internal note" maxLength={4000} rows={3}
         placeholder="Add context for the ticket team…" value={note} onChange={event => setNote(event.target.value)} />
-      <button className="rd-primary" disabled={Boolean(busy) || !note.trim()}>{busy === 'note' ? 'Saving…' : 'Save private note'}</button>
+      <ActionButton type="submit" label="Save private note" hover="Add to internal thread" pressed="Saving note…" pending="Saving…" success="Note saved" icon={NotebookPen}
+        state={busy === 'note-saved' ? 'success' : busy === 'note' ? 'pending' : undefined} disabled={Boolean(busy) || !note.trim()} />
     </form>}
   </WorkspaceDialog>;
 }

@@ -1,29 +1,41 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ActionButton } from '../ui/ActionButton';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Activity,
   Bot,
+  ArrowUpRight,
   Zap,
 } from 'lucide-react';
-import { BillingPeriod, PlanCards } from '../components/subscription/PlanCards';
+import { BillingPeriod, PlanCards, PlanComparison, PlanReassurance } from '../components/subscription/PlanCards';
 import { ComplaintInsights } from '../components/dashboard/DashboardView';
+import { WorkspaceFrame } from '../layouts/WorkspaceFrame';
 import { cn } from '../lib/cn';
 
 function createDemoComplaints() {
   const today = new Date();
   const assignees = ['Alex', 'Sam', 'Morgan'];
-  const categories = ['delivery', 'billing', 'product', 'service'];
+  const subjects = [
+    ['delivery', 'Order still in transit'],
+    ['billing', 'Refund status request'],
+    ['product', 'Item arrived damaged'],
+    ['service', 'Help updating an account'],
+  ];
   return Array.from({ length: 30 }, (_, day) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - day, 12);
     return Array.from({ length: 2 + (day * 7 + day * day) % 9 }, (_, index) => {
       const assignee = (day + index) % 4;
+      const [category, title] = subjects[(day + index * 3) % subjects.length];
       return {
         id: `demo-${day}-${index}`,
         created_at: date.toISOString(),
-        category: categories[(day + index * 3) % categories.length],
-        status: index % 3 === 0 ? 'pending' : 'resolved',
+        category,
+        title,
+        ticket_number: `RD-${540 - day * 10 - index}`,
+        status: ['pending', 'resolved', 'resolved', 'in_progress'][(day + index) % 4],
+        priority: ['medium', 'low', 'high', 'urgent', 'medium'][(day + index) % 5],
         assigned_to: assignees[assignee],
         assignee: assignees[assignee] ? { name: assignees[assignee] } : null,
       };
@@ -89,31 +101,56 @@ export default function LandingPage() {
   const [activeFeatureIdx, setActiveFeatureIdx] = useState(0);
   const featureSectionRef = useRef(null);
 
-  // Snappy Sticky Scroll Feature Section (Quick responsive steps)
-  useEffect(() => {
-    const handleScroll = () => {
-      if (!featureSectionRef.current) return;
-      const rect = featureSectionRef.current.getBoundingClientRect();
-      const sectionHeight = featureSectionRef.current.offsetHeight - window.innerHeight;
+  const featureStageRef = useRef(null);
 
-      if (rect.top <= 0 && rect.bottom >= window.innerHeight) {
-        const scrolled = -rect.top;
-        const progress = Math.max(0, Math.min(scrolled / Math.max(1, sectionHeight), 0.999));
-        const index = Math.floor(progress * FEATURES.length);
-        setActiveFeatureIdx(Math.min(index, FEATURES.length - 1));
-      } else if (rect.top > 0) {
-        setActiveFeatureIdx(0);
-      } else if (rect.bottom < window.innerHeight) {
-        setActiveFeatureIdx(FEATURES.length - 1);
-      }
+  function getFeatureScroll() {
+    const section = featureSectionRef.current;
+    const stage = featureStageRef.current;
+    if (!section || !stage) return null;
+    const stickyTop = parseFloat(getComputedStyle(stage).top) || 0;
+    return {
+      distance: stickyTop - section.getBoundingClientRect().top,
+      travel: Math.max(1, section.offsetHeight - stage.offsetHeight),
     };
+  }
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+  useEffect(() => {
+    function syncFeature() {
+      const scroll = getFeatureScroll();
+      if (!scroll) return;
+      const index = Math.floor(scroll.distance / scroll.travel * FEATURES.length);
+      setActiveFeatureIdx(Math.max(0, Math.min(index, FEATURES.length - 1)));
+    }
+
+    syncFeature();
+    window.addEventListener('scroll', syncFeature, { passive: true });
+    window.addEventListener('resize', syncFeature);
+    return () => {
+      window.removeEventListener('scroll', syncFeature);
+      window.removeEventListener('resize', syncFeature);
+    };
   }, []);
 
+  function jumpToFeature(index) {
+    const scroll = getFeatureScroll();
+    if (!scroll) return;
+    window.scrollTo({
+      top: window.scrollY - scroll.distance + (index + .5) * scroll.travel / FEATURES.length,
+      behavior: 'instant',
+    });
+  }
+
+  function highlightDots(event) {
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+    const surface = event.target.closest('.rd-dot-field');
+    if (!surface) return;
+    const bounds = surface.getBoundingClientRect();
+    surface.style.setProperty('--rd-dot-x', `${event.clientX - bounds.left}px`);
+    surface.style.setProperty('--rd-dot-y', `${event.clientY - bounds.top}px`);
+  }
+
   return (
-    <div className="rd-landing min-h-screen bg-surface-0 text-text-primary selection:bg-accent-500/15 selection:text-text-primary">
+    <div className="rd-landing min-h-screen bg-surface-0 text-text-primary selection:bg-accent-500/15 selection:text-text-primary" onPointerMove={highlightDots}>
       <Helmet>
         <title>ResolveDesk — Telegram Support, Streamlined</title>
         <meta
@@ -125,12 +162,7 @@ export default function LandingPage() {
       {/* Navigation Header — Crisp, NO theme toggle */}
       <header className="sticky top-0 z-40 border-b border-border-default glass-nav">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-          <Link to="/" className="flex items-center gap-2.5 tracking-tight group">
-            <img className="rd-mark" src="/favicon.svg" alt="" />
-            <span className="text-base font-semibold tracking-tight text-text-primary">
-              ResolveDesk
-            </span>
-          </Link>
+          <Link to="/" className="rd-brand">ResolveDesk</Link>
 
           <nav className="hidden items-center gap-7 text-sm text-text-secondary md:flex font-medium">
             <a href="#features" className="transition hover:text-text-primary">Features</a>
@@ -147,18 +179,14 @@ export default function LandingPage() {
               Sign in
             </Link>
             {/* 10% Coral Accent CTA Button */}
-            <Link
-              to="/app/sign-up"
-              className="btn btn-primary btn-sm min-h-[40px] px-4 shadow-sm"
-            >
-              Start Free
-            </Link>
+            <ActionButton to="/app/sign-up" className="btn btn-primary btn-sm min-h-[40px] px-4 shadow-sm"
+              label="Start Free" hover="Sign up" pressed="Opening…" />
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-20 pb-20 md:pt-28 md:pb-28 border-b border-border-default">
+      <section className="rd-dot-field relative overflow-hidden pt-20 pb-20 md:pt-28 md:pb-28 border-b border-border-default">
         <div className="relative mx-auto max-w-6xl px-5 sm:px-8 text-center">
           {/* Specific Headline — NO sloppy badges, NO italics */}
           <h1 className="text-4xl sm:text-6xl font-semibold tracking-tight text-text-primary text-balance leading-[1.12] max-w-4xl mx-auto">
@@ -172,12 +200,8 @@ export default function LandingPage() {
 
           {/* Hero CTAs: Primary (Coral 10%) + Secondary (Teal/Stone) */}
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
-            <Link
-              to="/app/sign-up"
-              className="btn btn-primary min-h-[46px] px-6 text-sm font-medium shadow-sm"
-            >
-              Get Started Free
-            </Link>
+            <ActionButton to="/app/sign-up" className="btn btn-primary min-h-[46px] px-6 text-sm font-medium shadow-sm"
+              label="Get Started Free" hover="Create free workspace" pressed="Opening sign-up…" />
             <a
               href="#features"
               className="btn btn-secondary min-h-[46px] px-5 text-sm font-medium"
@@ -187,23 +211,17 @@ export default function LandingPage() {
           </div>
 
           <section className="rd-panel rd-demo mt-16 mx-auto max-w-5xl text-left" aria-label="Interactive ResolveDesk demo">
-            <header><Activity aria-hidden /> ResolveDesk demo <span>Sample workspace</span></header>
-            <div className="rd-page"><ComplaintInsights complaints={demoComplaints} all demo /></div>
+            <header><Activity aria-hidden /> ResolveDesk demo</header>
+            <WorkspaceFrame preview section="insights" pageLabel="Dashboard" org={{ name: 'Sample workspace' }} user={{ role: 'owner' }}>
+              <div className="rd-page"><ComplaintInsights complaints={demoComplaints} all demo /></div>
+            </WorkspaceFrame>
           </section>
         </div>
       </section>
 
-      {/* =====================================================================
-          SCROLL-LOCK STICKY FEATURE SHOWCASE
-          Tight height (160vh) so each feature advances with gentle scrolling!
-          ===================================================================== */}
-      <section
-        id="features"
-        ref={featureSectionRef}
-        className="relative"
-        style={{ height: '160vh' }}
-      >
-        <div className="sticky top-0 h-screen w-full flex flex-col justify-center overflow-hidden border-b border-border-default bg-surface-0">
+      <section id="features" ref={featureSectionRef}
+        className="relative rd-feature-showcase" style={{ '--rd-feature-count': FEATURES.length }}>
+        <div ref={featureStageRef} className="rd-feature-stage rd-dot-field sticky w-full flex flex-col justify-center border-b border-border-default bg-surface-0">
           <div className="mx-auto max-w-6xl px-5 sm:px-8 w-full py-10">
             {/* Top Indicator */}
             <div className="flex items-center justify-between border-b border-border-default pb-4 mb-8">
@@ -262,7 +280,8 @@ export default function LandingPage() {
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setActiveFeatureIdx(idx)}
+                      onClick={() => jumpToFeature(idx)}
+                      aria-current={idx === activeFeatureIdx ? 'step' : undefined}
                       className={cn(
                         'h-1.5 rounded-full transition-all duration-200',
                         idx === activeFeatureIdx
@@ -326,7 +345,7 @@ export default function LandingPage() {
                             className="p-3.5 rounded-[var(--radius-md)] border border-border-default bg-surface-0 flex items-center justify-between"
                           >
                             <div className="flex items-center gap-3">
-                              <Zap className="h-5 w-5 text-accent-500" strokeWidth={1.5} />
+                              <Zap className="h-5 w-5 text-brand-500" strokeWidth={1.5} />
                               <div>
                                 <p className="text-sm font-medium text-text-primary">{lane.label}</p>
                                 <p className="text-xs text-text-tertiary">Category: {lane.tag}</p>
@@ -420,7 +439,7 @@ export default function LandingPage() {
                             {/* Data points */}
                             <circle cx="100" cy="45" r="3.5" fill="var(--surface-1)" stroke="var(--brand-500)" strokeWidth="2" />
                             <circle cx="200" cy="30" r="3.5" fill="var(--surface-1)" stroke="var(--brand-500)" strokeWidth="2" />
-                            <circle cx="300" cy="15" r="3.5" fill="var(--accent-500)" stroke="var(--surface-1)" strokeWidth="2" />
+                            <circle cx="300" cy="15" r="3.5" fill="var(--brand-500)" stroke="var(--surface-1)" strokeWidth="2" />
                           </svg>
                         </div>
 
@@ -450,7 +469,7 @@ export default function LandingPage() {
       </section>
 
       {/* How it Works / Workflow Steps */}
-      <section id="how-it-works" className="py-24 border-b border-border-default">
+      <section id="how-it-works" className="rd-dot-field relative py-24 border-b border-border-default">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
@@ -498,7 +517,7 @@ export default function LandingPage() {
           PRICING TIERS
           Shared plan cards
       */}
-      <section id="pricing" className="py-24 border-b border-border-default bg-surface-0">
+      <section id="pricing" className="rd-dot-field relative py-24 border-b border-border-default bg-surface-0">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="rd-pricing-heading">
             <div><h2>Plans for your support desk</h2><p>Choose the right capacity for your Telegram channels and team.</p></div>
@@ -506,16 +525,21 @@ export default function LandingPage() {
           </div>
           <PlanCards annual={annualBilling} renderAction={plan => {
             const contact = plan.custom;
-            return <Link className={plan.id === 'growth' ? 'rd-primary' : 'rd-secondary'}
-              to={contact ? '/contact' : plan.id === 'growth' ? `/app/sign-up?period=${annualBilling ? 'annual' : 'monthly'}` : '/app/sign-up'}>
-              {contact ? 'Talk to sales' : plan.id === 'starter' ? 'Get started free' : annualBilling ? 'Choose annual Growth' : 'Choose monthly Growth'}
+            if (plan.id === 'growth') return <ActionButton to={`/app/sign-up?period=${annualBilling ? 'annual' : 'monthly'}`}
+              label={annualBilling ? 'Choose annual Growth' : 'Choose monthly Growth'} hover="Set up Growth" pressed="Opening sign-up…" />;
+            return <Link className="rd-secondary" to={contact ? '/contact' : '/app/sign-up'}>
+              {contact ? 'Contact sales for a quote' : 'Get started free'}
             </Link>;
           }} />
+          <div className="rd-landing-plan-details">
+            <PlanReassurance />
+            <PlanComparison />
+          </div>
         </div>
       </section>
 
       {/* Final Action Call */}
-      <section className="py-20 border-b border-border-default bg-surface-1 text-center">
+      <section className="rd-dot-field relative py-20 bg-surface-1 text-center">
         <div className="mx-auto max-w-3xl px-5">
           <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-text-primary">
             Ready to organize your Telegram support?
@@ -524,25 +548,47 @@ export default function LandingPage() {
             Set up your workspace in under two minutes. No migrations, no disruption to active bots.
           </p>
           <div className="mt-8 flex justify-center">
-            <Link to="/app/sign-up" className="btn btn-primary px-7 min-h-[46px] text-sm font-medium shadow-sm">
-              Create Your Workspace
-            </Link>
+            <ActionButton to="/app/sign-up" className="btn btn-primary px-7 min-h-[46px] text-sm font-medium shadow-sm"
+              label="Create Your Workspace" hover="Start workspace setup" pressed="Opening sign-up…" />
           </div>
         </div>
       </section>
 
-      {/* Minimal Footer */}
-      <footer className="py-10 bg-surface-0 text-xs text-text-tertiary">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p>
-            ResolveDesk · Streamlined Telegram Support Hub · {new Date().getFullYear()}
-          </p>
-          <div className="flex items-center gap-5">
-            <Link to="/privacy" className="hover:text-text-primary transition">Privacy</Link>
-            <Link to="/terms" className="hover:text-text-primary transition">Terms</Link>
-            <Link to="/refund" className="hover:text-text-primary transition">Refund</Link>
-            <Link to="/contact" className="hover:text-text-primary transition">Contact</Link>
+      <footer className="rd-landing-footer">
+        <div className="rd-footer-inner">
+          <div className="rd-footer-content">
+            <div className="rd-footer-identity">
+              <Link className="rd-brand" to="/">ResolveDesk</Link>
+              <p>One inbox for Telegram support. Bring your bots, tickets, and team together.</p>
+              <Link className="rd-footer-contact" to="/contact">Get support <ArrowUpRight aria-hidden /></Link>
+            </div>
+            <nav className="rd-footer-nav" aria-label="Footer">
+              <div>
+                <h2>Product</h2>
+                <ul>
+                  <li><a href="#features">Features</a></li>
+                  <li><a href="#how-it-works">How it works</a></li>
+                  <li><a href="#pricing">Pricing</a></li>
+                </ul>
+              </div>
+              <div>
+                <h2>Workspace</h2>
+                <ul>
+                  <li><Link to="/app/sign-in">Sign in</Link></li>
+                  <li><Link to="/app/sign-up">Create workspace</Link></li>
+                </ul>
+              </div>
+              <div>
+                <h2>Legal</h2>
+                <ul>
+                  <li><Link to="/privacy">Privacy policy</Link></li>
+                  <li><Link to="/terms">Terms of service</Link></li>
+                  <li><Link to="/refund">Refund policy</Link></li>
+                </ul>
+              </div>
+            </nav>
           </div>
+          <div className="rd-footer-bottom"><small>© {new Date().getFullYear()} ResolveDesk</small></div>
         </div>
       </footer>
     </div>

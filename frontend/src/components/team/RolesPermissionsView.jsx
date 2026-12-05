@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ActionButton, holdActionResult } from '../../ui/ActionButton';
 import { Clipboard, Mail, Send, Trash2, UserPlus } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
@@ -16,6 +17,7 @@ export function RolesPermissionsView() {
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState('');
   const [role, setRole] = useState('agent');
+  const [result, setResult] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const manage = can('can_manage_team');
@@ -28,14 +30,14 @@ export function RolesPermissionsView() {
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setError('');
-    try { await inviteMember({ email: data.get('email').trim(), role: data.get('role') }); setOpen(false); }
+    try { const invite = await inviteMember({ email: data.get('email').trim(), role: data.get('role') }); setResult(invite?.email_sent ? 'Email sent' : 'Invitation saved'); await holdActionResult(); setOpen(false); }
     catch (err) { setError(err.message); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setResult(''); }
   }
 
   return <>
     <PageHeading title="Workspace team" description="See who handles complaints and manage access."
-      action={manage && <button className="rd-primary" onClick={() => { setError(''); setRole('agent'); setOpen(true); }}><UserPlus aria-hidden /> Invite member</button>} />
+      action={manage && <ActionButton label="Invite member" hover="Open invitation" pressed="Opening invite…" icon={UserPlus} onClick={() => { setError(''); setRole('agent'); setOpen(true); }} />} />
     <section className="rd-panel rd-team">
       <div className="rd-panel-heading"><div><h2>Members</h2><p>{team.members.length} active · {team.quota.max} seats</p></div></div>
       <ul>{team.members.map(member => <li key={member.id}>
@@ -75,13 +77,13 @@ export function RolesPermissionsView() {
       <div className="rd-form">
         <p>The invitation link for {revoking.email} will stop working.</p>
         {revokeError && <p className="rd-form-error" role="alert">{revokeError}</p>}
-        <button type="button" className="rd-primary" disabled={revokeBusy} onClick={async () => {
-          setRevokeBusy(true);
+        <ActionButton label="Delete invitation" hover="Revoke invite link" pressed="Deleting invite…" pending="Deleting…" success="Invitation deleted" icon={Trash2} state={revokeBusy || undefined} onClick={async () => {
+          setRevokeBusy('pending');
           setRevokeError('');
-          try { await revokeInvitation(revoking.id); setRevoking(null); }
+          try { await revokeInvitation(revoking.id); setRevokeBusy('success'); await holdActionResult(); setRevoking(null); }
           catch (err) { setRevokeError(err.message); }
           finally { setRevokeBusy(false); }
-        }}>{revokeBusy ? 'Deleting…' : 'Delete invitation'}</button>
+        }} />
       </div>
     </WorkspaceDialog>}
     {open && <WorkspaceDialog title="Invite a teammate" onClose={() => !busy && setOpen(false)}>
@@ -92,7 +94,7 @@ export function RolesPermissionsView() {
             options={user.role === 'owner' ? [['agent', 'Agent'], ['admin', 'Admin']] : [['agent', 'Agent']]} />
         </div>
         {error && <p className="rd-form-error" role="alert">{error}</p>}
-        <button className="rd-primary" disabled={busy}>{busy ? 'Inviting…' : 'Send invitation'}</button>
+        <ActionButton type="submit" label="Send invitation" hover="Send email" pressed="Send email" pending="Sending email…" success={result || "Invitation saved"} state={result ? 'success' : busy ? 'pending' : undefined} icon={Send} effect="flight" />
       </form>
     </WorkspaceDialog>}
   </>;

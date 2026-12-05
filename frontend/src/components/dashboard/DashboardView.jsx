@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Inbox } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ArrowUpRight, CheckCircle2, Clock3, Inbox, LoaderCircle } from 'lucide-react';
+import { Link, useOutletContext } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { CATEGORY_LABEL, PRIORITY_LABEL } from '../../lib/format';
-import { ease, MetricNumber, PageHeading, Segments } from '../../workspace/controls';
+import { ease, MetricNumber, Segments } from '../../workspace/controls';
+
+import { ComplaintActivity } from './ComplaintActivity';
 
 const format = new Intl.NumberFormat();
 const shortDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -34,7 +36,7 @@ function VolumeChart({ days }) {
   return (
     <section className="rd-panel rd-volume" aria-labelledby="volume-heading">
       <div className="rd-panel-heading">
-        <div><h2 id="volume-heading">Complaint volume</h2><p>New complaints by day</p></div>
+        <div><h2 id="volume-heading">Complaint volume</h2><p>{format.format(days.reduce((sum, day) => sum + day.count, 0))} received in this period</p></div>
         <div className="rd-chart-readout" aria-live="polite">{current
           ? <>{shortDay.format(current.date)} <strong>{format.format(current.count)}</strong></>
           : <><span className="rd-dot" /> Received</>}</div>
@@ -59,82 +61,74 @@ function VolumeChart({ days }) {
   );
 }
 
-export function DashboardView() {
+export function DashboardView({ onSelectComplaint } = {}) {
+  const route = useOutletContext();
   const { complaints, complaintError, refreshAll } = useData();
   const { user } = useAuth();
   return <ComplaintInsights complaints={complaints} all={['owner', 'admin'].includes(user?.role)}
-    complaintError={complaintError} refreshAll={refreshAll} />;
+    complaintError={complaintError} refreshAll={refreshAll} onSelect={onSelectComplaint || route?.onSelectComplaint} />;
 }
 
-export function ComplaintInsights({ complaints, all, complaintError, refreshAll, demo = false }) {
+function Breakdown({ title, entries, total, priority = false }) {
+  return <section className="rd-panel rd-breakdown">
+    <div className="rd-panel-heading"><h2>{title}</h2></div>
+    <ul>{entries.map(([key, label, count]) => <li key={key}>
+      <span className={priority ? 'rd-priority' : undefined} data-priority={priority ? key : undefined}>{label}</span>
+      <strong>{format.format(count)}</strong>
+      <progress aria-label={`${label} share of complaints`} value={count} max={total || 1} data-priority={priority ? key : undefined} />
+    </li>)}</ul>
+  </section>;
+}
+
+export function ComplaintInsights({ complaints, all, complaintError, refreshAll, demo = false, onSelect }) {
   const [period, setPeriod] = useState(14);
-  const { days, recent, categories, priorities, workload } = useMemo(() => {
+  const { days, total, categories, priorities } = useMemo(() => {
     const days = getDays(period);
     const lookup = new Map(days.map(day => [dayKey(day.date), day]));
-    const categories = new Map();
-    const workload = new Map();
+    const categories = Object.fromEntries(Object.keys(CATEGORY_LABEL).map(category => [category, 0]));
     const priorities = { urgent: 0, high: 0, medium: 0, low: 0, unset: 0 };
-    const recent = [];
+    let total = 0;
     for (const complaint of complaints) {
       const day = lookup.get(dayKey(new Date(complaint.created_at)));
       if (!day) continue;
       day.count++;
-      recent.push(complaint);
+      total++;
       const priority = complaint.priority === 'normal' ? 'medium' : complaint.priority;
       priorities[priorityLevels.includes(priority) ? priority : 'unset']++;
-      const category = complaint.category || 'other';
-      categories.set(category, (categories.get(category) || 0) + 1);
-      const id = complaint.assigned_to || 'unassigned';
-      const row = workload.get(id) || { id, name: complaint.assignee?.name || (complaint.assigned_to ? 'Team member' : 'Unassigned'), active: 0, resolved: 0 };
-      row[isResolved(complaint) ? 'resolved' : 'active']++;
-      workload.set(id, row);
+      const category = Object.hasOwn(categories, complaint.category) ? complaint.category : 'other';
+      categories[category]++;
     }
-    return { days, recent, priorities, categories: [...categories].sort((a, b) => b[1] - a[1]), workload: [...workload.values()].sort((a, b) => b.active - a.active || b.resolved - a.resolved) };
+    return { days, total, priorities, categories };
   }, [complaints, period]);
 
-  const resolved = recent.filter(isResolved).length;
-  const unassigned = recent.filter(item => !item.assigned_to && !isResolved(item)).length;
   const metrics = [
-    ['Received', recent.length], ['Open', recent.length - resolved], ['Resolved', resolved],
-    [all ? 'Unassigned open' : 'Resolution rate', all ? unassigned : recent.length ? `${Math.round(resolved / recent.length * 100)}%` : '—'],
+    ['Total complaints', complaints.length, Inbox],
+    ['Total solved', complaints.filter(isResolved).length, CheckCircle2],
+    ['Pending', complaints.filter(item => item.status === 'pending').length, Clock3],
+    ['In progress', complaints.filter(item => item.status === 'in_progress').length, LoaderCircle],
   ];
 
   return (
-    <>
-      <PageHeading title="Complaint insights" description={all ? 'Track incoming cases and how your team is handling them.' : 'Track the cases assigned to you.'}
-        action={!demo && <Link className="rd-primary" to="/app/inbox">Open inbox <ArrowUpRight aria-hidden /></Link>} />
-      {complaintError && <div className="rd-notice" role="alert">Couldn’t load the latest complaints. <button onClick={() => refreshAll()}>Retry</button></div>}
-      <div className="rd-report-tools"><span><ArrowDownRight aria-hidden /> New cases in this period</span>
-        <Segments label="Date range" value={period} onChange={setPeriod} options={[[7, '7 days'], [14, '14 days'], [30, '30 days']]} />
-      </div>
-      <div className="rd-metrics">{metrics.map(([label, value]) => <div key={label}><span>{label}</span><strong>{typeof value === 'number' ? <MetricNumber value={value} format={format} /> : value}</strong></div>)}</div>
-      <div className="rd-insight-grid">
+    <div className="rd-dashboard">
+      <header className="rd-dashboard-heading">
+        <div><h1>Complaint dashboard</h1><p>{all ? 'Complaints across your workspace' : 'Complaints in your inbox'}</p></div>
+        <Segments label="Chart date range" value={period} onChange={setPeriod} options={[[7, '7 days'], [14, '14 days'], [30, '30 days']]} />
+      </header>
+      {complaintError && <div className="rd-notice" role="alert">Couldn’t load the latest complaints. <button type="button" onClick={refreshAll}>Retry</button></div>}
+      <div className="rd-metrics rd-dashboard-metrics">{metrics.map(([label, value, Icon]) => <div key={label}>
+        <span>{label}</span><Icon aria-hidden /><strong>{complaintError && !complaints.length ? '—' : <MetricNumber value={value} format={format} />}</strong>
+      </div>)}</div>
+      <div className="rd-dashboard-body">
         <VolumeChart key={period} days={days} />
-        <section className="rd-panel rd-categories">
-          <div className="rd-panel-heading"><div><h2>Complaint categories</h2><p>Share of incoming cases</p></div></div>
-          {categories.length ? <ul>{categories.map(([category, count]) => <li key={category}>
-            <span>{CATEGORY_LABEL[category] || category}</span><strong>{format.format(count)}</strong>
-            <div><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: count / recent.length }} transition={{ duration: .35, ease }} /></div>
-          </li>)}</ul> : <div className="rd-empty"><Inbox aria-hidden /><p>No complaints in this period</p></div>}
+        <section className="rd-panel rd-latest">
+          <div className="rd-panel-heading"><h2>Latest complaints</h2>{!demo && <Link to="/app/inbox" aria-label="Open inbox"><ArrowUpRight aria-hidden /></Link>}</div>
+          <ComplaintActivity complaints={complaints} onSelect={onSelect} />
         </section>
       </div>
-      {!demo && <section className="rd-panel rd-priority-insights" aria-labelledby="priority-insights-heading">
-        <div className="rd-panel-heading"><div><h2 id="priority-insights-heading">Complaint priorities</h2><p>Current priority of cases received in this period</p></div></div>
-        <ul>{[...priorityLevels, ...(priorities.unset ? ['unset'] : [])].map(priority => (
-          <li key={priority}>
-            <span className="rd-priority" data-priority={priority}>{PRIORITY_LABEL[priority] || 'Unset'}</span>
-            <strong>{format.format(priorities[priority])}</strong>
-            <progress aria-label={`${PRIORITY_LABEL[priority] || 'Unset'} share of complaints`}
-              value={priorities[priority]} max={recent.length || 1} />
-          </li>
-        ))}</ul>
-      </section>}
-      <section className="rd-panel rd-workload">
-        <div className="rd-panel-heading"><div><h2>{all ? 'Workload by assignee' : 'Your workload'}</h2><p>Current status of cases received in this period</p></div></div>
-        <table><thead><tr><th scope="col">Assignee</th><th scope="col">Open</th><th scope="col">Resolved</th><th scope="col">Total</th></tr></thead>
-          <tbody>{workload.length ? workload.map(row => <tr key={row.id}><th scope="row">{row.name}</th><td>{format.format(row.active)}</td><td>{format.format(row.resolved)}</td><td>{format.format(row.active + row.resolved)}</td></tr>) : <tr><td colSpan={4}>No cases for this period.</td></tr>}</tbody>
-        </table>
-      </section>
-    </>
+      <div className="rd-dashboard-breakdowns">
+        <Breakdown title="Complaints by category" total={total} entries={Object.entries(CATEGORY_LABEL).map(([key, label]) => [key, label, categories[key]])} />
+        <Breakdown title="Complaints by priority" total={total} priority entries={[...priorityLevels, 'unset'].map(key => [key, PRIORITY_LABEL[key] || 'Unset', priorities[key]])} />
+      </div>
+    </div>
   );
 }

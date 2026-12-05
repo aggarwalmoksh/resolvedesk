@@ -7,7 +7,7 @@ const customUrl = args.find(a => !a.startsWith('--'));
 const baseUrl = customUrl || PUBLIC_BASE_URL;
 
 if (!BOT_TOKEN) {
-  console.error('❌ CRITICAL ERROR: TELEGRAM_BOT_TOKEN is missing in the .env file!');
+  console.error('CRITICAL ERROR: TELEGRAM_BOT_TOKEN is missing in the .env file!');
   process.exit(1);
 }
 
@@ -17,8 +17,8 @@ if (!/^[A-Za-z0-9_-]{1,256}$/.test(SECRET_TOKEN || '')) {
 }
 
 if (!baseUrl || baseUrl === 'https://your-tunnel.example.com') {
-  console.error('❌ ERROR: PUBLIC_BASE_URL is not configured or still set to the placeholder.');
-  console.error('👉 Please update PUBLIC_BASE_URL in your .env file with your public tunnel URL (e.g., https://xxxx.ngrok-free.app),');
+  console.error('ERROR: PUBLIC_BASE_URL is not configured or still set to the placeholder.');
+  console.error('Please update PUBLIC_BASE_URL in your .env file with your public tunnel URL (e.g., https://xxxx.ngrok-free.app),');
   console.error('   or pass it directly as a CLI argument: npm run register-bot -- https://xxxx.ngrok-free.app\n');
   process.exit(1);
 }
@@ -56,11 +56,11 @@ async function registerWebhook() {
       console.log('✅ Webhook registered successfully with Telegram!');
       console.log('Telegram response:', data.description || data);
     } else {
-      console.error('❌ Failed to register webhook:');
+      console.error('Failed to register webhook:');
       console.error(data);
     }
   } catch (err) {
-    console.error('❌ Connection to Telegram API failed:', err.message || err);
+    console.error('Connection to Telegram API failed:', err.message || err);
   }
 }
 

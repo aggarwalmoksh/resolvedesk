@@ -6,7 +6,7 @@ const documents = [['/privacy', 'Privacy'], ['/terms', 'Terms'], ['/refund', 'Re
 export function PublicFrame({ children }) {
   return <div className="rd-public">
     <header className="rd-public-header">
-      <Link to="/" className="rd-brand"><img className="rd-mark" src="/favicon.svg" alt="" />ResolveDesk</Link>
+      <Link to="/" className="rd-brand">ResolveDesk</Link>
       <nav aria-label="Help and policies">{documents.map(([path, title]) => <NavLink key={path} to={path}>{title}</NavLink>)}</nav>
     </header>
     {children}

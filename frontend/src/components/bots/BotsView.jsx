@@ -1,41 +1,25 @@
 import React, { useState } from 'react';
+import { ActionButton } from '../../ui/ActionButton';
 import { ArrowRight, MessageCircle, Plus, Radio, Trash2 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { countInProgressBy } from '../../lib/ticketCounts';
-import { PageHeading, WorkspaceDialog } from '../../workspace/controls';
+import { PageHeading } from '../../workspace/controls';
+
+import { ConnectBotDialog } from './ConnectBotDialog';
 
 export function BotsView() {
-  const { bots, complaints, complaintError, linkBot, activateBot, pauseBot, deleteBot } = useData();
+  const { bots, complaints, complaintError, activateBot, pauseBot, deleteBot } = useData();
   const { can, user } = useAuth();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const manage = can('can_manage_bots');
   const showCounts = ['admin', 'owner'].includes(user?.role);
   const inProgressByBot = showCounts ? countInProgressBy(complaints, 'bot_id') : null;
   const active = bots.filter(bot => bot.status === 'active').length;
 
-  async function connect(event) {
-    event.preventDefault();
-    if (busy) return;
-    const data = new FormData(event.currentTarget);
-    const token = data.get('token').trim();
-    const title = data.get('title').trim();
-    setError('');
-    if (!/^\d+:[\w-]{35}$/.test(token) || !title) {
-      setError('Enter a bot name and the full token from BotFather.');
-      return;
-    }
-    setBusy(true);
-    try { await linkBot({ bot_token: token, bot_title: title }); setOpen(false); }
-    catch (err) { setError(err.message); }
-    finally { setBusy(false); }
-  }
-
   return <>
     <PageHeading title="Telegram channels" description="Manage the bots that feed your complaint inbox."
-      action={manage && <button className="rd-primary" onClick={() => { setError(''); setOpen(true); }}><Plus aria-hidden /> Connect bot</button>} />
+      action={manage && <ActionButton label="New bot" hover="Connect Telegram bot" pressed="Opening setup…" icon={Plus} onClick={() => setOpen(true)} />} />
     <div className="rd-channel-grid">
       <section className="rd-panel rd-channel-directory">
         <div className="rd-panel-heading"><div><h2>Connected bots</h2><p>{active} active · {bots.length} connected</p></div></div>
@@ -55,13 +39,6 @@ export function BotsView() {
         <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">Open BotFather <ArrowRight aria-hidden /></a>
       </section>
     </div>
-    {open && <WorkspaceDialog title="Connect a Telegram bot" onClose={() => !busy && setOpen(false)}>
-      <form className="rd-form" onSubmit={connect}>
-        <label>Bot name<input name="title" autoComplete="off" required placeholder="Enter a bot name" autoFocus /></label>
-        <label>BotFather token<input name="token" type="password" autoComplete="new-password" placeholder="Paste your BotFather token" required /></label>
-        {error && <p className="rd-form-error" role="alert">{error}</p>}
-        <button className="rd-primary" disabled={busy}>{busy ? 'Connecting…' : 'Connect bot'}</button>
-      </form>
-    </WorkspaceDialog>}
+    {open && manage && <ConnectBotDialog onClose={() => setOpen(false)} />}
   </>;
 }

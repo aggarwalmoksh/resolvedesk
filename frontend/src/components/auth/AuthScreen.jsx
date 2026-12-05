@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ActionButton } from '../../ui/ActionButton';
 import { motion, AnimatePresence } from 'motion/react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { SignIn, SignUp } from '@clerk/react';
@@ -110,7 +111,7 @@ export const AuthScreen = () => {
   return (
     <div className="rd-signin">
       <div className="rd-signin-intro">
-        <a href="/">ResolveDesk</a>
+        <a className="rd-brand" href="/">ResolveDesk</a>
         <h1>{invitation ? `You’re invited to ${invitation.org_name}` : canSetUp ? 'Set up your support desk' : isSignUp ? 'Start your support workspace' : 'Pick up the conversation'}</h1>
         <p>{invitation ? (onSignIn ? `Sign in with ${invitation.email} to join the workspace.` : `Sign up with ${invitation.email} to join the workspace.`) : 'Manage customer complaints from Telegram in one workspace.'}</p>
       </div>
@@ -161,9 +162,7 @@ export const AuthScreen = () => {
                 autoFocus
                 disabled={busy}
               />
-              <Button type="submit" loading={busy} className="rd-primary w-full">
-                Activate Workspace
-              </Button>
+              <ActionButton type="submit" className="rd-primary w-full" label="Activate workspace" hover="Create workspace" pressed="Creating workspace…" pending="Creating workspace…" state={busy ? 'pending' : undefined} />
             </form>
           </Card>
         ) : (

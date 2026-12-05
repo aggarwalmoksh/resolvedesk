@@ -1,4 +1,5 @@
 import React from 'react';
+import { ActionButton } from '../ui/ActionButton';
 import { Helmet } from 'react-helmet-async';
 import { ArrowUpRight, Mail, MessageCircle } from 'lucide-react';
 import { PublicFrame } from './PublicFrame';
@@ -25,7 +26,7 @@ export default function ContactPage() {
         <label>Your email<input name="email" type="email" required /></label>
         <label>Subject<input name="subject" required /></label>
         <label>Message<textarea name="message" rows={5} required /></label>
-        <button className="rd-primary">Open email draft <ArrowUpRight aria-hidden /></button>
+        <ActionButton type="submit" label="Open email draft" hover="Open mail app" pressed="Opening mail…" icon={Mail} />
       </form>
     </main>
   </PublicFrame>;

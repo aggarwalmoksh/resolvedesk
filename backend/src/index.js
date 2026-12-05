@@ -11,6 +11,7 @@ import {
 } from './config.js';
 
 // Route imports
+import organizationRoutes from './routes/organizationRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import botRoutes from './routes/botRoutes.js';
 import complaintRoutes from './routes/complaintRoutes.js';
@@ -75,6 +76,7 @@ app.get('/', (req, res) => {
 // API Routes
 app.use('/api/workspace-events', workspaceEvents);
 app.use('/api/auth', authRoutes);
+app.use('/api/organization', organizationRoutes);
 app.use('/api/bots', botRoutes);
 app.use('/api/complaints', complaintRoutes);
 app.use('/api/dashboard', dashboardRoutes);
