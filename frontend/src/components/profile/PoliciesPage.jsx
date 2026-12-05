@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
+import { importPolicy } from './importPolicy';
 import { PageHeading } from '../../workspace/controls';
 
 const newPolicy = () => ({
@@ -38,6 +39,23 @@ function PolicyEditor() {
       active = false;
     };
   }, []);
+  const fileInput = useRef(null);
+  async function readFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setNotice('Reading document…');
+    try {
+      const imported = await importPolicy(file);
+      setDraft({ ...newPolicy(), ...imported, audience: 'staff' });
+      setNotice('Review the extracted text, especially tables and exceptions, then save or publish.');
+    } catch (error) {
+      setNotice(error.message || 'Could not read this document. Try pasting the text.');
+    } finally {
+      setBusy(false);
+    }
+  }
   function field(name, value) {
     setDraft((old) => ({ ...old, [name]: value }));
     setNotice('');
@@ -104,9 +122,16 @@ function PolicyEditor() {
             <h2>{draft.version ? 'Edit policy' : 'Add policy'}</h2>
           </div>
           <form className="rd-form" onSubmit={save}>
+            <input ref={fileInput} type="file" hidden accept=".txt,.docx,.pdf" onChange={readFile} />
+            <button type="button" className="rd-secondary" disabled={busy} onClick={() => {
+              if ((draft.title || draft.body) && !window.confirm('Open a new policy from a document? Unsaved edits will be replaced.')) return;
+              fileInput.current.click();
+            }}>Import policy document</button>
+            <small>TXT, DOCX or text-based PDF · up to 2 MB and 16,000 characters</small>
             <label>
               Title
               <input
+                disabled={busy}
                 required
                 maxLength={160}
                 value={draft.title}
@@ -116,6 +141,7 @@ function PolicyEditor() {
             <label>
               Audience
               <select
+                disabled={busy}
                 value={draft.audience}
                 onChange={(e) => field('audience', e.target.value)}
               >
@@ -127,6 +153,7 @@ function PolicyEditor() {
               Policy text
               <textarea
                 rows={8}
+                disabled={busy}
                 required
                 maxLength={16000}
                 placeholder="Paste your policy. Keep exceptions with the rule they apply to."
