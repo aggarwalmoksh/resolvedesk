@@ -30,6 +30,7 @@ const PermissionsView = lazy(() => import('./components/team/PermissionsView').t
 const RolesPermissionsView = lazy(() => import('./components/team/RolesPermissionsView').then(m => ({ default: m.RolesPermissionsView })));
 const BotsView = lazy(() => import('./components/bots/BotsView').then(m => ({ default: m.BotsView })));
 const SubscriptionView = lazy(() => import('./components/subscription/SubscriptionView').then(m => ({ default: m.SubscriptionView })));
+const PoliciesPage = lazy(() => import('./components/profile/PoliciesPage').then(m => ({default:m.PoliciesPage})));
 const OrganizationView = lazy(() => import('./components/profile/OrganizationView').then(m => ({ default: m.OrganizationView })));
 const ProfileView = lazy(() => import('./components/profile/ProfileView').then(m => ({ default: m.ProfileView })));
 
@@ -161,6 +162,7 @@ export default function Root() {
                 <Route path="inbox" element={
                   <ComplaintsView />
                 } />
+                <Route path="organization/policies" element={<PoliciesPage />} />
                 <Route path="organization" element={<OrganizationView />} />
                 <Route path="permissions" element={<PermissionsView />} />
                 <Route path="team" element={

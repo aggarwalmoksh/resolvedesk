@@ -90,6 +90,8 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  listPolicies: () => request('/policies'),
+  savePolicy: policy => request('/policies', { method: 'POST', body: JSON.stringify(policy) }),
   getMe: () => request('/auth/me'),
   renameOrganization: name => request('/organization', { method: 'PATCH', body: JSON.stringify({ name }) }),
   onboardBusiness: (businessName, idempotencyKey) =>

@@ -1,3 +1,4 @@
+import policyRoutes from './routes/policyRoutes.js';
 import express from 'express';
 import { startTriageWorker } from './ai/triageWorker.js';
 import { clerkMiddleware } from '@clerk/express';
@@ -76,6 +77,7 @@ app.get('/', (req, res) => {
 // API Routes
 app.use('/api/workspace-events', workspaceEvents);
 app.use('/api/auth', authRoutes);
+app.use('/api/policies', policyRoutes);
 app.use('/api/organization', organizationRoutes);
 app.use('/api/bots', botRoutes);
 app.use('/api/complaints', complaintRoutes);

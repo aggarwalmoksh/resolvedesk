@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { api } from '../../services/api';
+import { PageHeading } from '../../workspace/controls';
+
+const newPolicy = () => ({
+  policy_id: crypto.randomUUID(),
+  version: 0,
+  title: '',
+  body: '',
+  audience: 'customer',
+});
+export function PoliciesPage() {
+  const { org, user } = useAuth();
+  if (user?.role !== 'owner') return <Navigate to="/app" replace />;
+  return <PolicyEditor key={org.id} />;
+}
+function PolicyEditor() {
+  const [rows, setRows] = useState([]),
+    [draft, setDraft] = useState(newPolicy);
+  const [busy, setBusy] = useState(true),
+    [notice, setNotice] = useState('');
+  useEffect(() => {
+    let active = true;
+    api
+      .listPolicies()
+      .then((data) => {
+        if (active) setRows(data);
+      })
+      .catch((e) => {
+        if (active) setNotice(e.message);
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  function field(name, value) {
+    setDraft((old) => ({ ...old, [name]: value }));
+    setNotice('');
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (busy) return;
+    const status = event.nativeEvent.submitter?.value || 'draft';
+    setBusy(true);
+    setNotice('');
+    try {
+      const row = await api.savePolicy({ ...draft, status });
+      setRows((old) => [
+        row,
+        ...old.filter((p) => p.policy_id !== row.policy_id),
+      ]);
+      setDraft(row);
+      setNotice(status === 'published' ? 'Policy published.' : 'Draft saved.');
+    } catch (e) {
+      setNotice(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <PageHeading
+        title="Workspace policies"
+        description="Manage the guidance your team uses to handle complaints."
+      />
+      <div className="rd-org-settings">
+        <section className="rd-panel rd-org-details">
+          <div className="rd-panel-heading">
+            <h2>Policies</h2>
+          </div>
+          <div className="rd-form">
+            <button
+              disabled={busy}
+              className="rd-secondary"
+              onClick={() => {
+                setDraft(newPolicy());
+                setNotice('');
+              }}
+            >
+              New policy
+            </button>
+            {rows.map((p) => (
+              <button
+                key={p.policy_id}
+                disabled={busy}
+                className="rd-secondary"
+                onClick={() => {
+                  setDraft(p);
+                  setNotice('');
+                }}
+              >
+                {p.title} · {p.status} · v{p.version}
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="rd-panel rd-org-details">
+          <div className="rd-panel-heading">
+            <h2>{draft.version ? 'Edit policy' : 'Add policy'}</h2>
+          </div>
+          <form className="rd-form" onSubmit={save}>
+            <label>
+              Title
+              <input
+                required
+                maxLength={160}
+                value={draft.title}
+                onChange={(e) => field('title', e.target.value)}
+              />
+            </label>
+            <label>
+              Audience
+              <select
+                value={draft.audience}
+                onChange={(e) => field('audience', e.target.value)}
+              >
+                <option value="customer">Can be shared with customers</option>
+                <option value="staff">Internal team only</option>
+              </select>
+            </label>
+            <label>
+              Policy text
+              <textarea
+                rows={8}
+                required
+                maxLength={16000}
+                placeholder="Paste your policy. Keep exceptions with the rule they apply to."
+                value={draft.body}
+                onChange={(e) => field('body', e.target.value)}
+              />
+            </label>
+            <div className="rd-org-form-actions">
+              <button className="rd-secondary" value="draft" disabled={busy}>
+                Save draft
+              </button>
+              <button className="rd-primary" value="published" disabled={busy}>
+                Publish policy
+              </button>
+            </div>
+            {notice && <p role="status">{notice}</p>}
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}

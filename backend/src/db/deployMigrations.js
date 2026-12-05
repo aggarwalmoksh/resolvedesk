@@ -80,6 +80,11 @@ try {
       ${ticketTitles}
       insert into resolvedesk_migrations.applied values ('triage_ticket_titles_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='workspace_policies_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_workspace_policies.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('workspace_policies_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 
