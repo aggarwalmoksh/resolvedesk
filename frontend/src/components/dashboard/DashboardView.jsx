@@ -61,12 +61,14 @@ function VolumeChart({ days }) {
   );
 }
 
+import {WorkspaceChat} from "./WorkspaceChat";
+
 export function DashboardView({ onSelectComplaint } = {}) {
   const route = useOutletContext();
   const { complaints, complaintError, refreshAll } = useData();
-  const { user } = useAuth();
-  return <ComplaintInsights complaints={complaints} all={['owner', 'admin'].includes(user?.role)}
-    complaintError={complaintError} refreshAll={refreshAll} onSelect={onSelectComplaint || route?.onSelectComplaint} />;
+  const { user, org } = useAuth();
+  return <><ComplaintInsights complaints={complaints} all={['owner', 'admin'].includes(user?.role)}
+    complaintError={complaintError} refreshAll={refreshAll} onSelect={onSelectComplaint || route?.onSelectComplaint} /><WorkspaceChat key={org?.id}/></>;
 }
 
 function Breakdown({ title, entries, total, priority = false }) {

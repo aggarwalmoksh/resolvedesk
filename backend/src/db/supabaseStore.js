@@ -73,6 +73,15 @@ class SupabaseStore {
   async deleteBot(id, orgId) { const { error } = await db().from('bots').delete().eq('id', id).eq('org_id', orgId); checked(error, 'Could not unlink bot'); return true; }
 
   async getCustomerById(id, orgId) { const { data, error } = await db().from('customers').select('*').eq('id', id).eq('org_id', orgId).maybeSingle(); checked(error, 'Could not load customer'); return data; }
+  async countVisibleComplaints(orgId, participant, category, from, to) {
+    let query = db().from('complaints').select('id', {count:'exact', head:true})
+      .eq('org_id', orgId).eq('isolation_review_required',false).eq('category',category)
+      .gte('created_at',from).lt('created_at',to);
+    if (participant) query = forTicketParticipant(query,participant);
+    const {count,error} = await query;
+    checked(error,'Could not count complaints');
+    return count;
+  }
   async getComplaints(orgId, filters = {}) { let query = db().from('complaints').select('*, customers!complaints_customer_id_fkey(id, first_name, last_name, username, phone, telegram_user_id), bots!complaints_bot_id_fkey(id, bot_username, bot_title), assignee:users!complaints_assigned_to_fkey(id, name, role)').eq('org_id', orgId).eq('isolation_review_required', false).order('updated_at', { ascending: false }); if (filters.participant_id) query = forTicketParticipant(query, filters.participant_id); for (const key of ['status', 'category', 'assigned_to', 'bot_id']) if (filters[key]) query = query.eq(key, filters[key]); if (filters.search) { const term = JSON.stringify(`%${String(filters.search).slice(0, 200)}%`); query = query.or(`ticket_number.ilike.${term},title.ilike.${term},description.ilike.${term}`); } const { data, error } = await query; checked(error, 'Could not load complaints'); return data || []; }
   async getComplaintById(id, orgId, assignedTo) { let query = db().from('complaints').select('*, customers!complaints_customer_id_fkey(id, first_name, last_name, username, phone, telegram_user_id), bots!complaints_bot_id_fkey(id, bot_username, bot_title), assignee:users!complaints_assigned_to_fkey(id, name, role)').eq('id', id); query = query.eq('org_id', orgId).eq('isolation_review_required', false); if (assignedTo) query = forTicketParticipant(query, assignedTo); const { data, error } = await query.maybeSingle(); checked(error, 'Could not load complaint'); return data; }
   async updateComplaint(id, updates, orgId, assignedTo, previous) { let query = db().from('complaints').update({ ...updates, updated_at: new Date().toISOString(), ...(updates.status && ['closed', 'resolved'].includes(updates.status) ? { closed_at: new Date().toISOString() } : {}) }).eq('id', id); query = query.eq('org_id', orgId).eq('isolation_review_required', false); if (assignedTo) query = forTicketParticipant(query, assignedTo); if (previous) {
