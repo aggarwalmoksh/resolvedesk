@@ -8,16 +8,21 @@ const table = 'workspace_policy_versions';
 
 router.get('/', async (req, res, next) => {
   try {
-    const { data, error } = await supabase
-      .from(table)
-      .select('*')
-      .eq('org_id', req.org.id)
-      .order('version', { ascending: false });
-    if (error)
-      return res.status(503).json({ error: 'Could not load policies.' });
     const latest = new Map();
-    for (const row of data)
-      if (!latest.has(row.policy_id)) latest.set(row.policy_id, row);
+    let after;
+    while (true) {
+      let query = supabase.from(table).select('*').eq('org_id', req.org.id)
+        .order('policy_id').order('version', { ascending: false }).limit(100);
+      if (after) query = query.gt('policy_id', after);
+      const { data, error } = await query;
+      if (error) return res.status(503).json({ error: 'Could not load policies.' });
+      if (!data.length) break;
+      for (const row of data) {
+        if (!latest.has(row.policy_id)) latest.set(row.policy_id, row);
+      }
+      // The newest revision comes first, even when the server caps this page.
+      after = data.at(-1).policy_id;
+    }
     res.json({ data: [...latest.values()] });
   } catch (error) {
     next(error);
@@ -45,20 +50,25 @@ router.post('/', async (req, res, next) => {
       return res
         .status(400)
         .json({ error: 'Check the policy title, text, audience and version.' });
-    const current = await supabase
+    const readLatest = () => supabase
       .from(table)
-      .select('version')
+      .select('*')
       .eq('org_id', req.org.id)
       .eq('policy_id', policy_id)
       .order('version', { ascending: false })
       .limit(1)
       .maybeSingle();
+    function reconcile(row) {
+      if (row?.version === version + 1 && row.title === title.trim() &&
+          row.body === body.trim() && row.audience === audience && row.status === status)
+        return res.json({ data: row });
+      return res.status(409).json({ error: 'A newer revision was saved.', current: row });
+    }
+    const current = await readLatest();
     if (current.error)
       return res.status(503).json({ error: 'Could not load current version.' });
     if ((current.data?.version ?? 0) !== version)
-      return res
-        .status(409)
-        .json({ error: 'Policy changed. Reload before editing.' });
+      return reconcile(current.data);
     const { data, error } = await supabase
       .from(table)
       .insert({
@@ -72,9 +82,13 @@ router.post('/', async (req, res, next) => {
       })
       .select()
       .single();
+    if (error?.code === '23505') {
+      const latest = await readLatest();
+      if (!latest.error) return reconcile(latest.data);
+    }
     if (error)
       return res
-        .status(error.code === '23505' ? 409 : 503)
+        .status(503)
         .json({ error: 'Could not save this revision. Reload and retry.' });
     res.status(201).json({ data });
   } catch (error) {

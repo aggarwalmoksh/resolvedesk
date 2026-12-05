@@ -39,6 +39,8 @@ function PolicyEditor() {
       active = false;
     };
   }, []);
+  const [conflict, setConflict] = useState(null);
+  const [saving, setSaving] = useState(false);
   const fileInput = useRef(null);
   async function readFile(event) {
     const file = event.target.files?.[0];
@@ -48,6 +50,7 @@ function PolicyEditor() {
     setNotice('Reading document…');
     try {
       const imported = await importPolicy(file);
+      setConflict(null);
       setDraft({ ...newPolicy(), ...imported, audience: 'staff' });
       setNotice('Review the extracted text, especially tables and exceptions, then save or publish.');
     } catch (error) {
@@ -62,7 +65,8 @@ function PolicyEditor() {
   }
   async function save(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || conflict) return;
+    setSaving(true);
     const status = event.nativeEvent.submitter?.value || 'draft';
     setBusy(true);
     setNotice('');
@@ -72,11 +76,13 @@ function PolicyEditor() {
         row,
         ...old.filter((p) => p.policy_id !== row.policy_id),
       ]);
-      setDraft(row);
+      setDraft(local => local === draft ? row : { ...local, version: row.version });
       setNotice(status === 'published' ? 'Policy published.' : 'Draft saved.');
     } catch (e) {
+      if (e.status === 409 && e.current) setConflict(e.current);
       setNotice(e.message);
     } finally {
+      setSaving(false);
       setBusy(false);
     }
   }
@@ -96,6 +102,7 @@ function PolicyEditor() {
               disabled={busy}
               className="rd-secondary"
               onClick={() => {
+                setConflict(null);
                 setDraft(newPolicy());
                 setNotice('');
               }}
@@ -108,6 +115,7 @@ function PolicyEditor() {
                 disabled={busy}
                 className="rd-secondary"
                 onClick={() => {
+                  setConflict(null);
                   setDraft(p);
                   setNotice('');
                 }}
@@ -131,7 +139,7 @@ function PolicyEditor() {
             <label>
               Title
               <input
-                disabled={busy}
+                disabled={busy && !saving}
                 required
                 maxLength={160}
                 value={draft.title}
@@ -141,7 +149,7 @@ function PolicyEditor() {
             <label>
               Audience
               <select
-                disabled={busy}
+                disabled={busy && !saving}
                 value={draft.audience}
                 onChange={(e) => field('audience', e.target.value)}
               >
@@ -153,7 +161,7 @@ function PolicyEditor() {
               Policy text
               <textarea
                 rows={8}
-                disabled={busy}
+                disabled={busy && !saving}
                 required
                 maxLength={16000}
                 placeholder="Paste your policy. Keep exceptions with the rule they apply to."
@@ -162,13 +170,29 @@ function PolicyEditor() {
               />
             </label>
             <div className="rd-org-form-actions">
-              <button className="rd-secondary" value="draft" disabled={busy}>
+              <button className="rd-secondary" value="draft" disabled={busy || !!conflict}>
                 Save draft
               </button>
-              <button className="rd-primary" value="published" disabled={busy}>
+              <button className="rd-primary" value="published" disabled={busy || !!conflict}>
                 Publish policy
               </button>
             </div>
+            {conflict && <section aria-label="Revision conflict">
+              <h3>Saved revision {conflict.version}</h3>
+              <p>{conflict.title} · {conflict.audience} · {conflict.status}</p>
+              <pre style={{whiteSpace: 'pre-wrap', overflowWrap: 'anywhere'}}>{conflict.body}</pre>
+              <button type="button" onClick={() => {
+                setDraft(local => ({ ...local, version: conflict.version }));
+                setConflict(null);
+                setNotice('Your edits are ready to review and save as a new revision.');
+              }}>Keep my edits and continue</button>
+              <button type="button" onClick={() => {
+                setDraft(conflict);
+                setRows(old => [conflict, ...old.filter(p => p.policy_id !== conflict.policy_id)]);
+                setConflict(null);
+                setNotice('Loaded the saved revision.');
+              }}>Use saved revision</button>
+            </section>}
             {notice && <p role="status">{notice}</p>}
           </form>
         </section>

@@ -1,3 +1,4 @@
+import { supabase } from './db/supabase.js';
 import policyRoutes from './routes/policyRoutes.js';
 import express from 'express';
 import { startTriageWorker } from './ai/triageWorker.js';
@@ -102,6 +103,16 @@ app.use((err, req, res, next) => {
     ...(isProduction ? {} : { details: err.errors?.map(item => item.message || item.code) })
   });
 });
+
+// Probe through the same PostgREST connection the running service uses.
+const schemaCheck = await supabase?.from('workspace_policy_versions')
+  .select('org_id,policy_id,version,title,body,audience,status').limit(0);
+const searchCheck = await supabase?.rpc('search_workspace_policies', {
+  p_org: null, p_audience: 'staff', p_query: 'readiness',
+});
+if (!schemaCheck || schemaCheck.error || !searchCheck || searchCheck.error) {
+  throw new Error('Workspace policy schema unavailable. Check Supabase connectivity and run npm run db:deploy before starting this release.');
+}
 
 const server = app.listen(PORT, async () => {
   console.log(`\n=============================================================`);
