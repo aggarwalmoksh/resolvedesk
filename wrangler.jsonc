@@ -2,6 +2,10 @@
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
   "name": "resolvedesk",
   "compatibility_date": "2026-10-25",
+  "build": {
+    "command": "npm run build"
+  },
+  "previews": {},
   "assets": {
     "directory": "./frontend/dist",
     "not_found_handling": "single-page-application"
