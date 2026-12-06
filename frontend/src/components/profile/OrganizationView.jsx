@@ -7,6 +7,7 @@ import { formatDate } from '../../lib/format';
 import { PageHeading } from '../../workspace/controls';
 
 const sections = [
+  ['/app/organization/policies', 'Policies', 'Customer and internal guidance', ShieldCheck],
   ['/app/team', 'Team', 'Members and invitations', UsersRound],
   ['/app/bots', 'Bots', 'Telegram connections', Radio],
   ['/app/permissions', 'Permissions', 'Workspace access rules', ShieldCheck],
@@ -73,7 +74,7 @@ export function OrganizationView() {
       </section>
       <section className="rd-panel rd-org-directory">
         <div className="rd-panel-heading"><h2>Workspace settings</h2></div>
-        <ul>{sections.filter(([path]) => path !== '/app/permissions' || user.role === 'owner').map(([path, label, description, Icon]) => (
+        <ul>{sections.filter(([path]) => !['/app/permissions','/app/organization/policies'].includes(path) || user.role === 'owner').map(([path, label, description, Icon]) => (
           <li key={path}><Link to={path}>
             <Icon aria-hidden /><span><strong>{label}</strong><small>{description}</small></span><ChevronRight aria-hidden />
           </Link></li>

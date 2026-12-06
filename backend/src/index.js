@@ -1,3 +1,5 @@
+import { supabase } from './db/supabase.js';
+import policyRoutes from './routes/policyRoutes.js';
 import express from 'express';
 import { startTriageWorker } from './ai/triageWorker.js';
 import { clerkMiddleware } from '@clerk/express';
@@ -49,6 +51,21 @@ app.get('/ready', (req, res) => {
   res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
 });
 
+// Policy rollouts have their own readiness check so existing workers can keep serving.
+app.get('/ready/policies', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const [heads, search] = await Promise.all([
+      supabase.from('workspace_policy_heads').select('published_version,published_audience').limit(0),
+      supabase.rpc('search_workspace_policies', { p_org: null, p_audience: 'staff', p_query: 'readiness' }),
+    ]);
+    if (!heads.error && !search.error) return res.json({ status: 'ready' });
+  } catch {
+    // A missing client or unavailable database affects only this readiness signal.
+  }
+  res.status(503).json({ status: 'not_ready' });
+});
+
 app.use(clerkMiddleware({
   secretKey: CLERK_SECRET_KEY,
   publishableKey: CLERK_PUBLISHABLE_KEY
@@ -76,6 +93,7 @@ app.get('/', (req, res) => {
 // API Routes
 app.use('/api/workspace-events', workspaceEvents);
 app.use('/api/auth', authRoutes);
+app.use('/api/policies', policyRoutes);
 app.use('/api/organization', organizationRoutes);
 app.use('/api/bots', botRoutes);
 app.use('/api/complaints', complaintRoutes);
