@@ -5,4 +5,4 @@ dist/
 !.env.example
 *.log
 .DS_Store
-coverage/
+coverage//frontend/public/pdf-cmaps/

@@ -11,7 +11,9 @@ async function pdfText(buffer) {
   const pdf = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   pdf.GlobalWorkerOptions.workerSrc = worker.default;
-  const task = pdf.getDocument({ data: buffer, isEvalSupported: false });
+  const task = pdf.getDocument({ data: buffer, isEvalSupported: false,
+    cMapUrl: new URL(import.meta.env.BASE_URL + 'pdf-cmaps/', window.location.origin).href,
+    cMapPacked: true });
   try {
     const document = await task.promise;
     let text = '';

@@ -4,6 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-pdf-cmaps.mjs",
+    "prebuild": "node scripts/copy-pdf-cmaps.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
