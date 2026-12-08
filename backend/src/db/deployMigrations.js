@@ -100,6 +100,11 @@ try {
       ${readFileSync(new URL('./migrations/revise_ticket_assist.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('ticket_assist_v2');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vectors_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_policy_vectors.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('policy_vectors_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 
