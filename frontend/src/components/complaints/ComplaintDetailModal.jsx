@@ -1,3 +1,4 @@
+import { RefundDecision } from './RefundDecision';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActionButton, holdActionResult } from '../../ui/ActionButton';
 import { Check, NotebookPen, Send, UserPlus, X } from 'lucide-react';
@@ -66,6 +67,7 @@ function Conversation({ complaint, onClose }) {
         <Check aria-hidden /> {closed ? 'Reopen' : 'Resolve'}
       </button> : <span>{STATUS_LABEL[status]}</span>}
     </div>
+    <RefundDecision key={id} id={id} refresh={messages.length} canDecide={!closed && (user?.role === 'owner' || complaint.assigned_to === user?.id)} />
     <div className="rd-assignment">
       <div className="rd-assignment-field">
         <span>{STATUS_LABEL[status]}</span>

@@ -91,6 +91,10 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  refundReview: id => request('/ai/reviews/' + id),
+  decideRefund: (id, decision, messageId) => request('/ai/reviews/' + id, {
+    method: 'POST', body: JSON.stringify({ decision, messageId }),
+  }),
   listPolicies: () => request('/policies'),
   savePolicy: policy => request('/policies', { method: 'POST', body: JSON.stringify(policy) }),
   getMe: () => request('/auth/me'),

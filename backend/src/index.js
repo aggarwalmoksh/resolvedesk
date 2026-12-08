@@ -1,5 +1,7 @@
 import { supabase } from './db/supabase.js';
 import policyRoutes from './routes/policyRoutes.js';
+import ticketAssist from './routes/ticketAssist.js';
+import { startRefundReviews } from './ai/refundReview.js';
 import express from 'express';
 import { startTriageWorker } from './ai/triageWorker.js';
 import { clerkMiddleware } from '@clerk/express';
@@ -93,6 +95,7 @@ app.get('/', (req, res) => {
 // API Routes
 app.use('/api/workspace-events', workspaceEvents);
 app.use('/api/auth', authRoutes);
+app.use('/api/ai', ticketAssist);
 app.use('/api/policies', policyRoutes);
 app.use('/api/organization', organizationRoutes);
 app.use('/api/bots', botRoutes);
@@ -136,11 +139,14 @@ const server = app.listen(PORT, async () => {
 
 const workerInterval = setInterval(wakeTelegramWorker, 2000);
 workerInterval.unref();
+let stopRefundReviews;
+server.on('listening', () => { stopRefundReviews = startRefundReviews(); });
 server.on('listening', wakeTelegramWorker);
 let stopTriageWorker = () => {};
 server.on('listening', () => { stopTriageWorker = startTriageWorker(); });
 server.on('close', () => {
   clearInterval(workerInterval);
+  stopRefundReviews?.();
   stopTriageWorker();
 });
 
