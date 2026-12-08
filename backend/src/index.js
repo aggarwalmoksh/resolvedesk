@@ -1,6 +1,7 @@
 import { supabase } from './db/supabase.js';
 import policyRoutes from './routes/policyRoutes.js';
 import ticketAssist from './routes/ticketAssist.js';
+import { startPolicyIndexer } from './ai/policyRetrieval.js';
 import { startRefundReviews } from './ai/refundReview.js';
 import express from 'express';
 import { startTriageWorker } from './ai/triageWorker.js';
@@ -139,6 +140,8 @@ const server = app.listen(PORT, async () => {
 
 const workerInterval = setInterval(wakeTelegramWorker, 2000);
 workerInterval.unref();
+let stopIndexer;
+server.on('listening', () => { stopIndexer = startPolicyIndexer(); });
 let stopRefundReviews;
 server.on('listening', () => { stopRefundReviews = startRefundReviews(); });
 server.on('listening', wakeTelegramWorker);
@@ -146,6 +149,7 @@ let stopTriageWorker = () => {};
 server.on('listening', () => { stopTriageWorker = startTriageWorker(); });
 server.on('close', () => {
   clearInterval(workerInterval);
+  stopIndexer?.();
   stopRefundReviews?.();
   stopTriageWorker();
 });

@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node --env-file=.env src/index.js",
     "dev": "node --env-file=.env --watch src/index.js",
-    "test": "node test-saas-flow.js && node --test test-ai-foundation.js test-tenant-webhook.js test-policy-recovery.js test-ticket-assist.js",
+    "test": "node test-saas-flow.js && node --test test-ai-foundation.js test-tenant-webhook.js test-policy-recovery.js test-ticket-assist.js test-policy-triage.js",
     "db:deploy": "node src/db/deployMigrations.js",
     "migrate:bot-tokens": "node src/db/migrateBotTokens.js",
     "register-bot": "node src/set-webhook.js",

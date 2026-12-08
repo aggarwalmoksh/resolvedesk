@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { classifyComplaint } from "../src/ai/azureTriage.js";
+import { classifyComplaint } from "../src/ai/jevTriage.js";
 
 const examples = [
   {
@@ -22,7 +22,7 @@ try {
     assert.equal(result.priority, example.priority);
   }
 } catch (error) {
-  console.error(`Azure smoke test failed: ${error.message}`);
+  console.error(`Jev smoke test failed: ${error.message}`);
   if (error.cause?.code) console.error(`Network error: ${error.cause.code}`);
   process.exitCode = 1;
 }

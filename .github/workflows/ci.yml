@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: local_ci_only
         ports: ['5432:5432']
@@ -51,5 +51,8 @@ jobs:
         env:
           PGPASSWORD: local_ci_only
       - run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f backend/tests/ticket-assist.sql
+        env:
+          PGPASSWORD: local_ci_only
+      - run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f backend/tests/jev-triage.sql
         env:
           PGPASSWORD: local_ci_only
