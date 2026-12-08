@@ -22,11 +22,11 @@ export function readDecision(answer, labels) {
 
 export async function classifyComplaint(text) {
   if (typeof text !== 'string' || !text.trim()) throw new Error('Complaint text is required.');
-  if (!process.env.TYPESAFE_API_KEY) throw new Error('Missing TYPESAFE_API_KEY.');
-  const model = process.env.JEV_MODEL || 'jev-latest';
-  const response = await fetch('https://api.typesafe.ai/v1/systemone', {
+  if (!process.env.AI_GATEWAY_API_KEY) throw new Error('Missing AI_GATEWAY_API_KEY.');
+  const model = process.env.JEV_MODEL || 'typesafe-ai/jev';
+  const response = await fetch('https://ai-gateway.vercel.sh/typesafe/v1/systemone', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-    headers: { Authorization: 'Bearer ' + process.env.TYPESAFE_API_KEY, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + process.env.AI_GATEWAY_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, state: text, questions: {
       category: question(categories, categoryRubric), priority: question(priorities, priorityRubric),
     } }),

@@ -8,7 +8,7 @@ export function startTriageWorker() {
   if (process.env.AI_TRIAGE_ENABLED !== 'true') return () => {};
   // Existing deployments keep their configured workflow until the migration and Jev key are ready.
   const provider = process.env.AI_TRIAGE_PROVIDER || 'azure';
-  const configured = provider === 'jev' ? process.env.TYPESAFE_API_KEY :
+  const configured = provider === 'jev' ? process.env.AI_GATEWAY_API_KEY :
     provider === 'azure' && process.env.AZURE_OPENAI_BASE_URL && process.env.AZURE_OPENAI_DEPLOYMENT && process.env.AZURE_OPENAI_API_KEY;
   if (!supabase || !configured) {
     console.error('AI triage is enabled but its provider or Supabase configuration is incomplete.');
