@@ -91,6 +91,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  refundReceipt: (id, messageId) => request('/ai/reviews/' + id + '/receipts/' + messageId),
   refundReview: id => request('/ai/reviews/' + id),
   decideRefund: (id, decision, messageId) => request('/ai/reviews/' + id, {
     method: 'POST', body: JSON.stringify({ decision, messageId }),

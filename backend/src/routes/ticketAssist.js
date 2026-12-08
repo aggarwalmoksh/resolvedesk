@@ -18,14 +18,25 @@ router.get('/reviews/:id', async (req, res, next) => {
     );
     if (!ticket) return res.sendStatus(404);
     const { data, error } = await supabase
-      .from('refund_reviews')
-      .select('message_id,decision')
+      .from('current_refund_review')
+      .select('message_id,decision,customer_message,handoff')
       .eq('org_id', req.org.id)
       .eq('complaint_id', ticket.id)
-      .eq('ready', true)
-      .eq('refund', true)
       .maybeSingle();
     if (error) throw new Error('Could not load review.');
+    res.json({ data });
+  } catch (error) {
+    next(error);
+  }
+});
+// A receipt reveals only the caller's own previously recorded decision.
+router.get('/reviews/:id/receipts/:messageId', async (req, res, next) => {
+  try {
+    if (!enabled(req, 'ticketAssist')) return res.sendStatus(404);
+    const { data, error } = await supabase.from('refund_reviews').select('decision')
+      .eq('org_id', req.org.id).eq('complaint_id', req.params.id)
+      .eq('message_id', req.params.messageId).eq('decided_by', req.user.id).maybeSingle();
+    if (error) throw new Error('Could not confirm decision.');
     res.json({ data });
   } catch (error) {
     next(error);

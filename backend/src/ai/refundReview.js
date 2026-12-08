@@ -65,27 +65,27 @@ export async function buildAssistNote({ orgId, refund, history, latest }, { sear
 
 async function prepareReview(job) {
   const ticket = await store.getComplaintById(job.complaint_id, job.org_id);
-  let note =
-    'Human review required. Recommendation: need_more_evidence. Verify the transaction and applicable policy before deciding.';
-  if (ticket && ['pending', 'in_progress'].includes(ticket.status)) {
-    const messages = await store.getMessagesByComplaint(ticket.id, job.org_id);
-    const history = messages
-      .filter((m) => ['customer', 'agent'].includes(m.sender_type))
-      .slice(-30)
-      .map((m) => ({
-        speaker: m.sender_type,
-        text: m.message_text?.slice(0, 1500),
-      }));
-    const latest =
-      history.filter((m) => m.speaker === 'customer').at(-1)?.text ||
-      ticket.title;
-    note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
+  if (!ticket || !['pending', 'in_progress'].includes(ticket.status)) return;
+
+  const { data: messages, error: historyError } = await supabase.from('complaint_messages')
+    .select('id,sender_type,message_text').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
+    .in('sender_type', ['customer', 'agent']).order('created_at', { ascending: false })
+    .order('id', { ascending: false }).limit(30);
+  if (historyError) throw new Error('Could not load the review conversation.');
+  const history = messages.reverse().map(message => ({
+    speaker: message.sender_type, text: message.message_text.slice(0, 1500),
+  }));
+  const latest = job.customer_message.slice(0, 1500);
+  if (!messages.some(message => message.id === job.message_id)) {
+    history.push({ speaker: 'customer', text: latest });
   }
+  const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {
     p_org: job.org_id,
     p_ticket: job.complaint_id,
     p_message: job.message_id,
     p_note: note,
+    p_refund: job.refund,
   });
   if (error) throw new Error('Could not persist refund review.');
 }
@@ -101,13 +101,7 @@ export function startRefundReviews() {
     if (busy) return;
     busy = true;
     try {
-      const { data, error } = await supabase
-        .from('refund_reviews')
-        .select('org_id,complaint_id,message_id,refund')
-        .in('org_id', ids)
-        .eq('ready', false)
-        .order('message_id')
-        .limit(10);
+      const { data, error } = await supabase.rpc('pending_ticket_assist', { p_orgs: ids });
       if (error) throw error;
       for (const job of data) {
         try {
