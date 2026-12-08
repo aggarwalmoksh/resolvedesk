@@ -1,13 +1,17 @@
 import { supabase } from '../db/supabase.js';
-import { classifyComplaint } from './azureTriage.js';
+import { classifyComplaint as classifyWithJev } from './jevTriage.js';
+import { classifyComplaint as classifyWithAzure } from './azureTriage.js';
 
 const maxAttempts = 3;
 
 export function startTriageWorker() {
   if (process.env.AI_TRIAGE_ENABLED !== 'true') return () => {};
-  if (!supabase || !process.env.AZURE_OPENAI_BASE_URL ||
-      !process.env.AZURE_OPENAI_DEPLOYMENT || !process.env.AZURE_OPENAI_API_KEY) {
-    console.error('AI triage is enabled but Azure or Supabase configuration is incomplete.');
+  // Existing deployments keep their configured workflow until the migration and Jev key are ready.
+  const provider = process.env.AI_TRIAGE_PROVIDER || 'azure';
+  const configured = provider === 'jev' ? process.env.TYPESAFE_API_KEY :
+    provider === 'azure' && process.env.AZURE_OPENAI_BASE_URL && process.env.AZURE_OPENAI_DEPLOYMENT && process.env.AZURE_OPENAI_API_KEY;
+  if (!supabase || !configured) {
+    console.error('AI triage is enabled but its provider or Supabase configuration is incomplete.');
     return () => {};
   }
 
@@ -19,7 +23,7 @@ export function startTriageWorker() {
       const { data: job, error } = await supabase.rpc('claim_ticket_triage');
       if (error) throw error;
       if (job) {
-        await finishJob(job);
+        await finishJob(job, provider);
         delay = 0;
       }
     } catch (error) {
@@ -40,7 +44,7 @@ export function startTriageWorker() {
   };
 }
 
-async function finishJob(job) {
+async function finishJob(job, provider) {
   let result;
   let retry = false;
   if (job.latest_text?.trim() && job.attempts <= maxAttempts) {
@@ -50,19 +54,19 @@ async function finishJob(job) {
       ? `Opening complaint:\n${opening}\n\nLatest customer message:\n${latest}`
       : latest;
     try {
-      result = await classifyComplaint(text);
+      result = provider === 'jev' ? await classifyWithJev(text) : await classifyWithAzure(text);
     } catch (error) {
       const transient = error.status === 429 || error.status >= 500 ||
         error.name === 'TimeoutError' || error.message === 'fetch failed';
       retry = transient && job.attempts < maxAttempts;
-      console.warn('Azure triage attempt failed.', error.status || error.name);
+      console.warn('Triage attempt failed.', error.status || error.name);
     }
   }
-  const { error } = await supabase.rpc('finish_ticket_triage_with_title', {
+  const { error } = await supabase.rpc(provider === 'jev' ? 'finish_jev_triage' : 'finish_ticket_triage_with_title', {
     p_org_id: job.org_id,
     p_complaint_id: job.complaint_id,
     p_lease: job.lease,
-    p_title: result?.title ?? null,
+    ...(provider === 'jev' ? { p_scores: result?.scores ?? null } : { p_title: result?.title ?? null }),
     p_category: result?.category ?? null,
     p_priority: result?.priority ?? null,
     p_retry: retry,

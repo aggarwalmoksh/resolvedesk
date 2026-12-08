@@ -53,3 +53,6 @@ jobs:
       - run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f backend/tests/ticket-assist.sql
         env:
           PGPASSWORD: local_ci_only
+      - run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f backend/tests/jev-triage.sql
+        env:
+          PGPASSWORD: local_ci_only
