@@ -34,3 +34,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --file backend/Dockerfile --tag resolvedesk-backend:ci .
+
+  policies:
+    name: Workspace policy isolation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f backend/tests/workspace-policy.sql
+        env:
+          PGPASSWORD: local_ci_only

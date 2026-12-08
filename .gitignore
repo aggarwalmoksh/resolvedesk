@@ -6,3 +6,4 @@ dist/
 *.log
 .DS_Store
 coverage/
+/frontend/public/pdf-cmaps/

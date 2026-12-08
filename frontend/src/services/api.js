@@ -82,6 +82,7 @@ async function request(path, options = {}) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(body.error || 'Request failed.');
+    if (response.status === 409) error.current = body.current;
     error.code = body.code;
     error.status = response.status;
     throw error;
@@ -90,6 +91,8 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  listPolicies: () => request('/policies'),
+  savePolicy: policy => request('/policies', { method: 'POST', body: JSON.stringify(policy) }),
   getMe: () => request('/auth/me'),
   renameOrganization: name => request('/organization', { method: 'PATCH', body: JSON.stringify({ name }) }),
   onboardBusiness: (businessName, idempotencyKey) =>

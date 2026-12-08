@@ -29,3 +29,5 @@ For the first release, the model proposes `reply`, `ask_for_details`, or `human_
 ## Workspace chatbot · Palak
 
 For policy questions, use staff-visible published excerpts and return `{ kind: 'policy', answer, citations }`. If a policy is missing or contradictory, say so. For counts, run a predefined SQL query with server-authorized organization and ticket visibility and return `{ kind: 'count', count, category, from, to }`. Compute the time bounds on the server and use an exclusive end. The model can interpret the question, while SQL computes the count.
+
+Before exposing Policies, apply the migrations and check GET /ready/policies on the target backend. HTTP 200 confirms the application's Supabase connection can read policy publication metadata and call search. A 503 leaves the feature unavailable for rollout. Use /ready for the existing service health check.
