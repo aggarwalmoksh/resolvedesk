@@ -120,11 +120,6 @@ try {
       ${readFileSync(new URL('./migrations/fix_refund_review_revision.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('refund_review_revision_v1');
     \\endif
-    select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vectors_v1') as policies_pending \\gset
-    \\if :policies_pending
-      ${readFileSync(new URL('./migrations/add_policy_vectors.sql', import.meta.url), 'utf8')}
-      insert into resolvedesk_migrations.applied values ('policy_vectors_v1');
-    \\endif
     notify pgrst, 'reload schema';
   `);
 
@@ -133,6 +128,17 @@ try {
   });
   if (backfill.status !== 0) throw new Error('Bot token backfill failed. Fix the reported error and rerun the migration.');
   runSql('alter table public.bots validate constraint bots_encrypted_token;');
+  if (process.argv.includes('--policy-vectors')) {
+    runSql(`
+      select pg_advisory_xact_lock(781534620);
+      select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vectors_v1') as policies_pending \\gset
+      \\if :policies_pending
+        ${readFileSync(new URL('./migrations/add_policy_vectors.sql', import.meta.url), 'utf8')}
+        insert into resolvedesk_migrations.applied values ('policy_vectors_v1');
+      \\endif
+      notify pgrst, 'reload schema';
+    `);
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

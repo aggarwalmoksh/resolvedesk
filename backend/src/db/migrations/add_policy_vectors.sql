@@ -1,6 +1,16 @@
 create schema if not exists extensions;
 create extension if not exists vector with schema extensions;
 
+do $$
+declare installed_schema text;
+begin
+  select n.nspname into installed_schema from pg_catalog.pg_extension e
+    join pg_catalog.pg_namespace n on n.oid=e.extnamespace where e.extname='vector';
+  if installed_schema is distinct from 'extensions' then
+    raise exception 'pgvector must be installed in schema extensions (current schema: %)', installed_schema;
+  end if;
+end $$;
+
 grant usage on schema extensions to service_role;
 
 create table public.policy_chunks (

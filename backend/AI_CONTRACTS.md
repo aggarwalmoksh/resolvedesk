@@ -31,3 +31,10 @@ For the first release, the model proposes `reply`, `ask_for_details`, or `human_
 For policy questions, use staff-visible published excerpts and return `{ kind: 'policy', answer, citations }`. If a policy is missing or contradictory, say so. For counts, run a predefined SQL query with server-authorized organization and ticket visibility and return `{ kind: 'count', count, category, from, to }`. Compute the time bounds on the server and use an exclusive end. The model can interpret the question, while SQL computes the count.
 
 Before exposing Policies, apply the migrations and check GET /ready/policies on the target backend. HTTP 200 confirms the application's Supabase connection can read policy publication metadata and call search. A 503 leaves the feature unavailable for rollout. Use /ready for the existing service health check.
+
+## Hybrid policy search rollout
+
+1. Verify pgvector is available on the target database. An existing installation must be in the `extensions` schema. Coordinate any relocation with the database owner.
+2. From the backend directory run `npm run db:deploy -- --policy-vectors`. Core migrations commit first. Ordinary `npm run db:deploy` skips the optional vector migration.
+3. Configure the Azure embedding deployment, add the pilot workspace to `AI_ENABLED_WORKSPACE_IDS`, and set `AI_POLICY_HYBRID_ENABLED=true`. Hybrid requests can send query text and audience-eligible candidate passages to Azure for rewriting and reranking.
+4. To enable background indexing, explicitly add the approved workspace to `AI_POLICY_INDEX_WORKSPACE_IDS`. This sends its currently published customer-shareable titles and excerpts to Azure for embedding. Staff-only publications remain available through lexical search for staff requests.
