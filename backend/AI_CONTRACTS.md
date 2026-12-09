@@ -31,3 +31,31 @@ For the first release, the model proposes `reply`, `ask_for_details`, or `human_
 For policy questions, use staff-visible published excerpts and return `{ kind: 'policy', answer, citations }`. If a policy is missing or contradictory, say so. For counts, run a predefined SQL query with server-authorized organization and ticket visibility and return `{ kind: 'count', count, category, from, to }`. Compute the time bounds on the server and use an exclusive end. The model can interpret the question, while SQL computes the count.
 
 Before exposing Policies, apply the migrations and check GET /ready/policies on the target backend. HTTP 200 confirms the application's Supabase connection can read policy publication metadata and call search. A 503 leaves the feature unavailable for rollout. Use /ready for the existing service health check.
+
+## Hybrid policy search rollout
+
+1. Verify pgvector is available on the target database. An existing installation must be in the `extensions` schema. Coordinate any relocation with the database owner.
+2. From the backend directory run `npm run db:deploy -- --policy-vectors`. Core migrations commit first. Ordinary `npm run db:deploy` skips the optional vector migration.
+3. Configure the Azure embedding deployment, add the pilot workspace to `AI_ENABLED_WORKSPACE_IDS`, and set `AI_POLICY_HYBRID_ENABLED=true`. Hybrid requests can send query text and audience-eligible candidate passages to Azure for rewriting and reranking.
+4. To enable background indexing, explicitly add the approved workspace to `AI_POLICY_INDEX_WORKSPACE_IDS`. This sends its currently published customer-shareable titles and excerpts to Azure for embedding. Staff-only publications remain available through lexical search for staff requests.
+
+### Local retrieval models
+
+Build the optional image from the repository root with
+`docker build --target local-inference -f backend/Dockerfile -t resolvedesk-backend:local-inference .`.
+This image selects the local provider. For development outside Docker, run
+`npm ci --prefix backend/local-inference` and set `AI_POLICY_MODEL_PROVIDER=local`.
+Use a backend sized for local CPU inference and apply
+`npm run db:deploy -- --policy-vectors`. The default provider remains Azure. Hybrid retrieval and
+background indexing retain the existing workspace allowlists. The local provider downloads
+quantized Hugging Face models on first use. Set `HF_MODEL_CACHE` to a writable cache directory
+to reuse the weights across restarts. Size the deployment for both models under concurrent load.
+
+Published policy paragraphs have overlapping parent passages (up to 1,200 characters).
+Children are 512 characters with 80 characters of overlap. BGE-small-en-v1.5 embeds the children
+into a separate 384-dimensional pgvector column. The search RPC ranks active, audience-visible
+children by cosine and BM25, combines positions with reciprocal rank fusion, and returns up to
+eight children. The BGE cross-encoder scores query–child pairs before selecting up to four
+distinct parent passages for context and citations. On model failure, retrieval can continue
+with lexical matches or the fused order. Azure still handles the English query rewrite and answer
+generation. Existing 512-dimensional Azure vectors remain in their original table.

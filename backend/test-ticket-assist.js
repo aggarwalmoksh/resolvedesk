@@ -13,7 +13,7 @@ test('refund handoff binds staff policy lookup to the ticket workspace and cites
       return [policy];
     },
     infer: async () => ({
-      summary: 'Customer reports two charges.', evidence: 'Only the request is available.',
+      citations: [0], summary: 'Customer reports two charges.', evidence: 'Only the request is available.',
       missing: 'Second transaction record.', recommendation: 'need_more_evidence',
     }),
   });
@@ -33,7 +33,7 @@ test('routine support drafts request customer-visible policy only', async () => 
   let audience;
   const note = await buildAssistNote({ ...job, refund: false }, {
     search: async query => { audience = query.audience; return [policy]; },
-    infer: async () => ({ action: 'ask_for_details', draft: 'Can you provide the order number?' }),
+    infer: async () => ({ citations: [0], action: 'ask_for_details', draft: 'Can you provide the order number?' }),
   });
   assert.equal(audience, 'customer');
   assert.match(note, /provide the order number/);
