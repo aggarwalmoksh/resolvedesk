@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActionButton } from '../ui/ActionButton';
 import { Link, NavLink } from 'react-router-dom';
-import { ArrowUpRight, Bot, Building2, ChevronDown, ChevronRight, CreditCard, Flag, FolderOpen, Inbox, LayoutDashboard, LogOut, PanelRight, Plus, ShieldCheck, UsersRound } from 'lucide-react';
+import { ArrowUpRight, Bot, Building2, ChevronDown, ChevronRight, CreditCard, Flag, FolderOpen, Inbox, LayoutDashboard, LogOut, MessageSquare, PanelRight, Plus, ShieldCheck, UsersRound } from 'lucide-react';
 import { CATEGORY_LABEL, PRIORITY_LABEL, initials } from '../lib/format';
 import { Dropdown } from '../workspace/Dropdown';
 
@@ -35,7 +35,7 @@ function InboxShortcuts({ pathname, search }) {
   ))}</div>;
 }
 
-export function WorkspaceFrame({ children, overlays, pathname, search, section, pageLabel, user, org, showNewBot, canManageOrganization, signOut, setPanel, preview = false }) {
+export function WorkspaceFrame({ children, overlays, pathname, search, section, pageLabel, user, org, showNewBot, canManageOrganization, signOut, setPanel, chatOpen, onOpenChat, preview = false }) {
   const Content = preview ? 'div' : 'main';
   return <div className={preview ? 'rd-workspace rd-workspace-preview' : 'rd-workspace'}>
         <aside className="rd-sidebar">
@@ -90,6 +90,8 @@ export function WorkspaceFrame({ children, overlays, pathname, search, section, 
             <div className="rd-top-actions">
               {preview ? <span className="rd-icon-button" aria-hidden><PanelRight /></span> : user && <button type="button" className="rd-icon-button" aria-label="Open needs attention" title="Needs attention"
                 aria-haspopup="dialog" onClick={() => setPanel('attention')}><PanelRight aria-hidden /></button>}
+              {user && <button type="button" className="rd-icon-button" aria-label={chatOpen ? 'Close workspace chat' : 'Ask workspace'} title={chatOpen ? 'Close workspace chat' : 'Ask workspace'}
+                onClick={onOpenChat}><MessageSquare aria-hidden /></button>}
               {preview ? <span className="rd-primary"><Plus aria-hidden /> New bot</span> : showNewBot && section !== 'bots' && <ActionButton label="New bot" hover="Connect Telegram bot" pressed="Opening setup…" icon={Plus} aria-haspopup="dialog" onClick={() => setPanel('bot')} />}
             </div>
           </header>
