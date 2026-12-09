@@ -4,6 +4,7 @@ import { authMiddleware, sanitizeUser } from '../middleware/authMiddleware.js';
 import { store, DEFAULT_PERMISSIONS } from '../db/store.js';
 import { complaintAssigneeScope } from '../middleware/rbacMiddleware.js';
 import { CLERK_SECRET_KEY } from '../config.js';
+import { setAiFeatureFlags } from '../ai/featureFlags.js';
 
 const router = express.Router();
 
@@ -84,6 +85,14 @@ router.post('/onboard-business', async (req, res, next) => {
 
     const org = await store.createOrg({ name: businessName, phone: identity.phone, subscription_tier: 'starter' });
     const user = await store.createUser({ ...identity, org_id: org.id, role: 'owner', permissions: DEFAULT_PERMISSIONS.owner });
+
+    // Auto-enable AI features for new organizations
+    await setAiFeatureFlags(org.id, {
+      chatbot: true,
+      ticketAssist: true,
+      autoReply: false,
+    });
+
     res.status(201).json({ status: 'success', data: { user: sanitizeUser(user), org } });
   } catch (error) {
     console.error('❌ [onboard-business] Error:', error);

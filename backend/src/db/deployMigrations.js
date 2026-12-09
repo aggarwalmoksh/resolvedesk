@@ -120,6 +120,11 @@ try {
       ${readFileSync(new URL('./migrations/fix_refund_review_revision.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('refund_review_revision_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='ai_feature_flags_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_ai_feature_flags.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('ai_feature_flags_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 

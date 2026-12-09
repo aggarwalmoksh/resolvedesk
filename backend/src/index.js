@@ -26,6 +26,7 @@ import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import { telegramWorkerReady, wakeTelegramWorker } from './services/telegramWorker.js';
 import workspaceEvents from './routes/workspaceEvents.js';
 import webhookRoutes from './routes/webhookRoutes.js';
+import featureFlagsRoutes from './routes/featureFlags.js';
 
 const app = express();
 
@@ -104,6 +105,7 @@ app.use('/api/complaints', complaintRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/team', teamRoutes);
 app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/features', featureFlagsRoutes);
 
 // Telegram Webhook Routes (Dynamic per bot and legacy default)
 app.use('/telegram', webhookRoutes);

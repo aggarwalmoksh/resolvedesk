@@ -1,23 +1,24 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, beforeEach } from 'node:test';
 import { classifyComplaint } from './src/ai/azureTriage.js';
-import { isAiFeatureEnabled } from './src/ai/featureFlags.js';
+import { isAiFeatureEnabled, clearAiFeatureCache } from './src/ai/featureFlags.js';
 
 const workspace = 'workspace-demo';
 
-test('AI feature flags default off and require a workspace on the allowlist', () => {
-  assert.equal(isAiFeatureEnabled('chatbot', workspace, {}), false);
+test('AI feature flags default off and require a workspace on the allowlist', async () => {
+  clearAiFeatureCache();
+  assert.equal(await isAiFeatureEnabled('chatbot', workspace, {}), false);
   const env = {
     AI_CHATBOT_ENABLED: 'true',
     AI_TICKET_ASSIST_ENABLED: 'false',
     AI_ENABLED_WORKSPACE_IDS: `workspace-other, ${workspace} `,
   };
-  assert.equal(isAiFeatureEnabled('chatbot', workspace, env), true);
-  assert.equal(isAiFeatureEnabled('ticketAssist', workspace, env), false);
-  assert.equal(isAiFeatureEnabled('chatbot', 'workspace-external', env), false);
-  assert.equal(isAiFeatureEnabled('chatbot', null, env), false);
-  assert.equal(isAiFeatureEnabled('unknown', workspace, env), false);
-  assert.equal(isAiFeatureEnabled('chatbot', workspace, { AI_CHATBOT_ENABLED: 'true' }), false);
+  assert.equal(await isAiFeatureEnabled('chatbot', workspace, env), true);
+  assert.equal(await isAiFeatureEnabled('ticketAssist', workspace, env), false);
+  assert.equal(await isAiFeatureEnabled('chatbot', 'workspace-external', env), false);
+  assert.equal(await isAiFeatureEnabled('chatbot', null, env), false);
+  assert.equal(await isAiFeatureEnabled('unknown', workspace, env), false);
+  assert.equal(await isAiFeatureEnabled('chatbot', workspace, { AI_CHATBOT_ENABLED: 'true' }), false);
 });
 
 test('triage keeps its Azure contract and does not leak provider error bodies', async t => {
