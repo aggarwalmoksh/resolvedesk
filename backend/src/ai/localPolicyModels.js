@@ -5,7 +5,7 @@ let extractorPromise;
 let classifierPromise;
 
 async function loadPipeline(task, model) {
-  const { pipeline } = await import('@huggingface/transformers');
+  const { pipeline } = await import('../../local-inference/pipeline.js');
   return pipeline(task, model, { dtype: 'q8', cache_dir: process.env.HF_MODEL_CACHE || '/tmp/resolvedesk-models' });
 }
 

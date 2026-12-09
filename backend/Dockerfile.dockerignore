@@ -8,3 +8,6 @@
 !shared/
 !shared/**
 **/.env*
+!backend/local-inference/
+!backend/local-inference/package*.json
+!backend/local-inference/pipeline.js

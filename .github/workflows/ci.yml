@@ -35,6 +35,13 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build --file backend/Dockerfile --tag resolvedesk-backend:ci .
 
+      - name: Verify default image excludes local model dependencies
+        run: docker run --rm resolvedesk-backend:ci sh -ec 'test -z "$(find /app -name onnxruntime-node -o -name transformers)"'
+      - name: Build and verify the optional inference image
+        run: |
+          docker build --target local-inference -f backend/Dockerfile -t resolvedesk-backend:inference .
+          docker run --rm resolvedesk-backend:inference node --input-type=module -e "import { pipeline } from './local-inference/pipeline.js'; if (typeof pipeline !== 'function') process.exit(1)"
+
   policies:
     name: Workspace policy isolation
     runs-on: ubuntu-latest

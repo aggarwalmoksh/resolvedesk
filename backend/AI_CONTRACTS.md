@@ -41,7 +41,11 @@ Before exposing Policies, apply the migrations and check GET /ready/policies on 
 
 ### Local retrieval models
 
-Set `AI_POLICY_MODEL_PROVIDER=local` on a backend sized for local CPU inference and apply
+Build the optional image from the repository root with
+`docker build --target local-inference -f backend/Dockerfile -t resolvedesk-backend:local-inference .`.
+This image selects the local provider. For development outside Docker, run
+`npm ci --prefix backend/local-inference` and set `AI_POLICY_MODEL_PROVIDER=local`.
+Use a backend sized for local CPU inference and apply
 `npm run db:deploy -- --policy-vectors`. The default provider remains Azure. Hybrid retrieval and
 background indexing retain the existing workspace allowlists. The local provider downloads
 quantized Hugging Face models on first use. Set `HF_MODEL_CACHE` to a writable cache directory
