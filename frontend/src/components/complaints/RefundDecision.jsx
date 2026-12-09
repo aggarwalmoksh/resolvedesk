@@ -34,11 +34,12 @@ export function RefundDecision({ id, canDecide, refresh }) {
 
   async function decide(decision) {
     const messageId = review.message_id;
+    const revision = review.evidence_revision ?? 0;
     setBusy(true);
     setError('');
     setAttempt(messageId);
     try {
-      await api.decideRefund(id, decision, messageId);
+      await api.decideRefund(id, decision, messageId, revision);
       setAttempt(null);
       setError('Recorded decision: ' + decision);
       setReload(value => value + 1);
