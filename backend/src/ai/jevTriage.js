@@ -20,10 +20,10 @@ export function readDecision(answer, labels) {
   return { choice: answer.choice, confidence: answer.confidence, probabilities: scores };
 }
 
-export async function classifyComplaint(text) {
+export async function classifyComplaint(text, provider = 'jev') {
   if (typeof text !== 'string' || !text.trim()) throw new Error('Complaint text is required.');
   if (!process.env.AI_GATEWAY_API_KEY) throw new Error('Missing AI_GATEWAY_API_KEY.');
-  const model = process.env.JEV_MODEL || 'typesafe-ai/jev';
+  const model = provider === 'laya' ? 'convaiinnovations/laya' : process.env.JEV_MODEL || 'typesafe-ai/jev';
   const response = await fetch('https://ai-gateway.vercel.sh/typesafe/v1/systemone', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
     headers: { Authorization: 'Bearer ' + process.env.AI_GATEWAY_API_KEY, 'Content-Type': 'application/json' },
@@ -36,5 +36,5 @@ export async function classifyComplaint(text) {
   const category = readDecision(data.answers?.category, categories);
   const priority = readDecision(data.answers?.priority, priorities);
   return { category: category.choice, priority: priority.choice,
-    scores: { provider: 'jev', model: data.model || model, category, priority } };
+    scores: { provider, model: data.model || model, category, priority } };
 }

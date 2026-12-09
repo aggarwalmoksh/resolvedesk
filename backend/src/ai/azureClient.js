@@ -1,7 +1,7 @@
 export async function requestAzureJson({ messages, schemaName, schema }) {
   const {
     AZURE_OPENAI_BASE_URL: baseURL,
-    AZURE_OPENAI_DEPLOYMENT: deployment,
+    AZURE_OPENAI_DEPLOYMENT: deployment = 'gpt-4.1-mini',
     AZURE_OPENAI_API_KEY: apiKey,
   } = process.env;
 

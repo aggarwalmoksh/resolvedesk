@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { queueDeadline } from './queueTimeout.js';
 import { fingerprintToken, protectBotToken } from '../services/botSecrets.js';
 import { supabase } from './supabase.js';
 
@@ -91,7 +92,7 @@ class SupabaseStore {
   }
 
   async processTelegramUpdate() {
-    const { data, error } = await db().rpc('process_telegram_update').abortSignal(AbortSignal.timeout(10_000));
+    const { data, error } = await db().rpc('process_telegram_update').abortSignal(queueDeadline());
     checked(error, 'Could not process Telegram update');
     return data;
   }

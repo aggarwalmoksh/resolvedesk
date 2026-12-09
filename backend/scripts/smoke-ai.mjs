@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { classifyComplaint } from "../src/ai/jevTriage.js";
+import { triageProvider } from "../src/ai/triageProvider.js";
+const provider = triageProvider();
 
 const examples = [
   {
@@ -16,13 +17,13 @@ const examples = [
 
 try {
   for (const example of examples) {
-    const result = await classifyComplaint(example.text);
+    const result = await provider.classify(example.text);
     console.log(JSON.stringify(result, null, 2));
     assert.equal(result.category, example.category);
     assert.equal(result.priority, example.priority);
   }
 } catch (error) {
-  console.error(`Jev smoke test failed: ${error.message}`);
+  console.error(`${provider.name} smoke test failed: ${error.message}`);
   if (error.cause?.code) console.error(`Network error: ${error.cause.code}`);
   process.exitCode = 1;
 }

@@ -2,6 +2,8 @@ import { store } from '../db/store.js';
 import { fingerprintToken, readBotToken } from './botSecrets.js';
 import { sendTelegramReply } from './telegramService.js';
 
+import { queueTimeoutMs } from '../db/queueTimeout.js';
+
 const retryMs = 30_000;
 let running = false;
 let retryAt = 0;
@@ -9,7 +11,7 @@ let waitingToRetry = false;
 let lastSuccessfulCall = 0;
 
 export function telegramWorkerReady() {
-  return Date.now() - lastSuccessfulCall < 15_000;
+  return Date.now() - lastSuccessfulCall < queueTimeoutMs + 5_000;
 }
 
 export function wakeTelegramWorker() {

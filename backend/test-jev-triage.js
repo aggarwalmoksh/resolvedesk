@@ -23,3 +23,21 @@ test('one server-side Jev request retains both complete class distributions', as
   assert.deepEqual(result.scores.category.probabilities,category.probabilities);
   assert.throws(()=>readDecision({...priority, probabilities:{high:1}},Object.keys(priority.probabilities)));
 });
+
+test('triage defaults to Azure and Laya uses its own Gateway model', async t => {
+  const { triageProvider } = await import('./src/ai/triageProvider.js');
+  assert.equal(triageProvider({}).name, 'azure');
+  assert.equal(triageProvider({AI_TRIAGE_PROVIDER:'laya'}).configured, false);
+  assert.throws(() => triageProvider({AI_TRIAGE_PROVIDER:'unknown'}), /Unknown/);
+  const previous = process.env.AI_GATEWAY_API_KEY;
+  process.env.AI_GATEWAY_API_KEY = 'fixture';
+  t.after(() => {
+    if (previous === undefined) delete process.env.AI_GATEWAY_API_KEY;
+    else process.env.AI_GATEWAY_API_KEY = previous;
+  });
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    assert.equal(JSON.parse(options.body).model, 'convaiinnovations/laya');
+    return new Response('', {status: 429});
+  });
+  await assert.rejects(triageProvider({AI_TRIAGE_PROVIDER:'laya'}).classify('late delivery'), {status:429});
+});
