@@ -1,6 +1,6 @@
 import express from 'express';
 import { authMiddleware } from '../middleware/authMiddleware.js';
-import { can } from '../middleware/rbacMiddleware.js';
+import { requirePermission } from '../middleware/rbacMiddleware.js';
 import { supabase } from '../db/supabase.js';
 import { getAiFeatureFlags, setAiFeatureFlags } from '../ai/featureFlags.js';
 
@@ -19,7 +19,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // Update feature flags (admin only)
-router.patch('/', can('can_manage_organization'), async (req, res, next) => {
+router.patch('/', requirePermission('can_manage_organization'), async (req, res, next) => {
   try {
     if (!req.org?.id) return res.status(400).json({ error: 'Workspace not found' });
 
