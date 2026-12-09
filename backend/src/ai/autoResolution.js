@@ -53,7 +53,7 @@ export async function handleAutoTurn(job, ticket, history, latest, buildNote, {
   const token = decrypt(bot);
   const scope = { p_org: orgId, p_ticket: ticket.id, p_message: job.message_id };
   const { data: state, error } = await rpc('reserve_auto_turn', {
-    ...scope, p_action: plan.action, p_note: privateNote, p_refs: plan.refs,
+    ...scope, p_revision: job.evidence_revision, p_action: plan.action, p_note: privateNote, p_refs: plan.refs,
   });
   if (error) throw new Error('Could not reserve automatic response.');
   if (state === 'staff') return false;

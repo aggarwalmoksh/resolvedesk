@@ -81,7 +81,8 @@ async function prepareReview(job) {
     history.push({ speaker: 'customer', text: latest });
   }
   const turn = messages.find(message => message.id === job.message_id);
-  if (!ticket.assigned_to && autoReplyEnabled(turn?.created_at) &&
+  // Changed evidence refreshes the private handoff without replaying an outbound turn.
+  if (!job.refresh_handoff && !ticket.assigned_to && autoReplyEnabled(turn?.created_at) &&
       await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) return;
   const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {
@@ -90,6 +91,7 @@ async function prepareReview(job) {
     p_message: job.message_id,
     p_note: note,
     p_refund: job.refund,
+    p_revision: job.evidence_revision,
   });
   if (error) throw new Error('Could not persist refund review.');
 }

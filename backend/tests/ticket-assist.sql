@@ -75,4 +75,48 @@ begin
     then raise exception 'Confirmation failure'; end if;
   if (select status from complaints where id=ticket)<>'resolved' then raise exception 'Ticket still open'; end if;
 end $$;
+
+\ir ../src/db/migrations/ticket_assist_evidence.sql
+do $$
+declare org uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid(); latest uuid:=gen_random_uuid();
+owner_id uuid:=gen_random_uuid(); job record; initial_revision bigint;
+begin
+  insert into organizations values(org);
+  insert into users values(owner_id,org,'Owner',true,'owner');
+  insert into complaints(id,org_id,status,isolation_review_required) values(ticket,org,'pending',false);
+  insert into complaint_messages(id,org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(latest,org,ticket,'customer','customer','Here is my order number',20);
+  select * into strict job from pending_ticket_assist(array[org]);
+  initial_revision:=job.evidence_revision;
+  perform finish_refund_review(org,ticket,latest,'Routine handoff',false,initial_revision);
+  if exists(select from pending_ticket_assist(array[org])) then raise exception 'Routine review repeated'; end if;
+
+  insert into complaint_messages(org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(org,ticket,'customer','customer','Refund requested',19);
+  select * into strict job from pending_ticket_assist(array[org]);
+  if job.message_id<>latest or not job.refund or not job.refresh_handoff or job.evidence_revision<=initial_revision
+    then raise exception 'Delayed refund was lost'; end if;
+  perform finish_refund_review(org,ticket,latest,'Stale note',true,initial_revision);
+  if exists(select from complaints where id=ticket and assigned_to is not null) then raise exception 'Stale worker assigned ticket'; end if;
+  perform finish_refund_review(org,ticket,latest,'Revised refund handoff',true,job.evidence_revision);
+  perform finish_refund_review(org,ticket,latest,'Duplicate',true,job.evidence_revision);
+  if not exists(select from current_refund_review where message_id=latest and handoff='Revised refund handoff')
+    or not exists(select from complaints where id=ticket and assigned_to=owner_id)
+    or (select count(*) from complaint_messages where complaint_id=ticket and sender_type='internal_note')<>2
+    or exists(select from pending_ticket_assist(array[org])) then raise exception 'Revision finalization failed'; end if;
+
+  -- A late arrival during inference also invalidates a first outbound reservation.
+  ticket:=gen_random_uuid(); latest:=gen_random_uuid();
+  insert into complaints(id,org_id,status,isolation_review_required) values(ticket,org,'pending',false);
+  insert into complaint_messages(id,org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(latest,org,ticket,'customer','customer','Hello',20);
+  select * into strict job from pending_ticket_assist(array[org]);
+  insert into complaint_messages(org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(org,ticket,'customer','customer','Refund requested',19);
+  if reserve_auto_turn(org,ticket,latest,'human_handoff','Stale','[]',job.evidence_revision)<>'skip'
+    then raise exception 'Stale outbound reservation'; end if;
+  select * into strict job from pending_ticket_assist(array[org]);
+  if reserve_auto_turn(org,ticket,latest,'refund_handoff','Refund','[]',job.evidence_revision)<>'send' then raise exception 'Fresh turn lost'; end if;
+  if exists(select from pending_ticket_assist(array[org])) then raise exception 'Outbound receipt pending caused replay'; end if;
+end $$;
 rollback;
