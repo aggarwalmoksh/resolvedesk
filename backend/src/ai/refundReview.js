@@ -69,7 +69,7 @@ async function prepareReview(job) {
   if (!ticket || !['pending', 'in_progress'].includes(ticket.status)) return;
 
   const { data: messages, error: historyError } = await supabase.from('complaint_messages')
-    .select('id,sender_type,message_text,created_at').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
+    .select('id,sender_type,message_text,telegram_received_at').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
     .in('sender_type', ['customer', 'agent']).order('created_at', { ascending: false })
     .order('id', { ascending: false }).limit(30);
   if (historyError) throw new Error('Could not load the review conversation.');
@@ -82,7 +82,7 @@ async function prepareReview(job) {
   }
   const turn = messages.find(message => message.id === job.message_id);
   // Changed evidence refreshes the private handoff without replaying an outbound turn.
-  if (!job.refresh_handoff && !ticket.assigned_to && autoReplyEnabled(turn?.created_at) &&
+  if (!job.refresh_handoff && !ticket.assigned_to && autoReplyEnabled(turn?.telegram_received_at) &&
       await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) return;
   const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {

@@ -5,8 +5,8 @@ import { store } from '../db/store.js';
 import { readBotToken } from '../services/botSecrets.js';
 import { sendTelegramReply } from '../services/telegramService.js';
 
-export function autoReplyEnabled(createdAt, env = process.env) {
-  return env.AI_AUTO_REPLY_ENABLED === 'true' && Date.parse(createdAt) >= Date.parse(env.AI_AUTO_REPLY_FROM);
+export function autoReplyEnabled(receivedAt, env = process.env) {
+  return env.AI_AUTO_REPLY_ENABLED === 'true' && Date.parse(receivedAt) >= Date.parse(env.AI_AUTO_REPLY_FROM);
 }
 
 const actions = ['reply', 'refund_handoff', 'human_handoff', 'resolved'];

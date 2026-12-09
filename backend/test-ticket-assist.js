@@ -66,6 +66,10 @@ test('outbound rollout requires both an opt-in and a new customer turn', () => {
   const env = { AI_AUTO_REPLY_ENABLED: 'true', AI_AUTO_REPLY_FROM: '2026-12-09T00:00:00Z' };
   assert.equal(autoReplyEnabled('2026-12-09T01:00:00Z', env), true);
   assert.equal(autoReplyEnabled('2026-12-08T01:00:00Z', env), false);
+  assert.equal(autoReplyEnabled(env.AI_AUTO_REPLY_FROM, env), true);
+  for (const missing of [null, undefined, 'invalid']) {
+    assert.equal(autoReplyEnabled(missing, env), false);
+  }
   assert.equal(autoReplyEnabled('2026-12-09T01:00:00Z', {}), false);
 });
 

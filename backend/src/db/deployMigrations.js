@@ -110,6 +110,11 @@ try {
       ${readFileSync(new URL('./migrations/ticket_assist_evidence.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('ticket_assist_evidence_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='telegram_message_intake_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/telegram_message_intake_time.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('telegram_message_intake_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 
