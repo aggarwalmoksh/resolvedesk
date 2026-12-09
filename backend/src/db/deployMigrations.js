@@ -100,6 +100,26 @@ try {
       ${readFileSync(new URL('./migrations/revise_ticket_assist.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('ticket_assist_v2');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='auto_turns_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/auto_turns.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('auto_turns_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='ticket_assist_evidence_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/ticket_assist_evidence.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('ticket_assist_evidence_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='telegram_message_intake_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/telegram_message_intake_time.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('telegram_message_intake_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='refund_review_revision_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/fix_refund_review_revision.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('refund_review_revision_v1');
+    \\endif
     select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vectors_v1') as policies_pending \\gset
     \\if :policies_pending
       ${readFileSync(new URL('./migrations/add_policy_vectors.sql', import.meta.url), 'utf8')}

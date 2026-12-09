@@ -24,6 +24,17 @@ router.get('/reviews/:id', async (req, res, next) => {
       .eq('complaint_id', ticket.id)
       .maybeSingle();
     if (error) throw new Error('Could not load review.');
+    if (data) {
+      // Fetch evidence_revision from refund_reviews
+      const { data: revData } = await supabase
+        .from('refund_reviews')
+        .select('evidence_revision')
+        .eq('org_id', req.org.id)
+        .eq('complaint_id', ticket.id)
+        .eq('message_id', data.message_id)
+        .maybeSingle();
+      data.evidence_revision = revData?.evidence_revision ?? null;
+    }
     res.json({ data });
   } catch (error) {
     next(error);
@@ -47,13 +58,16 @@ router.post('/reviews/:id', async (req, res, next) => {
     if (!enabled(req, 'ticketAssist')) return res.sendStatus(404);
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.body?.messageId || '')) return res.sendStatus(400);
     const decision = req.body?.decision;
+    const revision = req.body?.evidenceRevision;
     if (!['approve', 'decline'].includes(decision)) return res.sendStatus(400);
+    if (typeof revision !== 'number' || revision < 0) return res.sendStatus(400);
     const { data, error } = await supabase.rpc('decide_refund_review', {
       p_org: req.org.id,
       p_ticket: req.params.id,
       p_user: req.user.id,
       p_message: req.body.messageId,
       p_decision: decision,
+      p_revision: revision,
     });
     if (error) throw new Error('Could not record decision.');
     if (!data)
