@@ -89,7 +89,14 @@ async function request(path, options = {}) {
   return body.data;
 }
 
+const post = (path, body) => request(path, {method:'POST', body:JSON.stringify(body)});
 export const api = {
+  listPolicies: () => request('/policies'),
+  savePolicy: policy => post('/policies',policy),
+  aiFeatures: () => request('/ai/features'),
+  askWorkspace: question => post('/ai/chat',{question}),
+  refundReview: id => request('/ai/reviews/'+id),
+  decideRefund: (id,decision,revision) => post('/ai/reviews/'+id,{decision,revision}),
   getMe: () => request('/auth/me'),
   renameOrganization: name => request('/organization', { method: 'PATCH', body: JSON.stringify({ name }) }),
   onboardBusiness: (businessName, idempotencyKey) =>

@@ -80,6 +80,21 @@ try {
       ${ticketTitles}
       insert into resolvedesk_migrations.applied values ('triage_ticket_titles_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='workspace_policies_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_workspace_policies.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('workspace_policies_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vector_rag_v1') as vector_rag_pending \\gset
+    \\if :vector_rag_pending
+      ${readFileSync(new URL('./migrations/add_policy_vector_rag.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('policy_vector_rag_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='refund_review_revision_v1') as revision_pending \\gset
+    \\if :revision_pending
+      ${readFileSync(new URL('./migrations/add_refund_review_revision.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('refund_review_revision_v1');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 
