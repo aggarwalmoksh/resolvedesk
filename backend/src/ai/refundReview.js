@@ -1,3 +1,4 @@
+import { autoReplyEnabled, handleAutoTurn } from './autoResolution.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 import { searchPublishedPolicies } from './policies.js';
@@ -68,7 +69,7 @@ async function prepareReview(job) {
   if (!ticket || !['pending', 'in_progress'].includes(ticket.status)) return;
 
   const { data: messages, error: historyError } = await supabase.from('complaint_messages')
-    .select('id,sender_type,message_text').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
+    .select('id,sender_type,message_text,created_at').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
     .in('sender_type', ['customer', 'agent']).order('created_at', { ascending: false })
     .order('id', { ascending: false }).limit(30);
   if (historyError) throw new Error('Could not load the review conversation.');
@@ -79,6 +80,9 @@ async function prepareReview(job) {
   if (!messages.some(message => message.id === job.message_id)) {
     history.push({ speaker: 'customer', text: latest });
   }
+  const turn = messages.find(message => message.id === job.message_id);
+  if (!ticket.assigned_to && autoReplyEnabled(turn?.created_at) &&
+      await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) return;
   const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {
     p_org: job.org_id,

@@ -49,4 +49,30 @@ if not exists(select from current_refund_review where message_id=second and deci
 or not exists(select from refund_reviews where message_id=followup and decided_by=owner_id and decision='approve')
 or (select count(*) from complaint_messages where message_text='Refund decision: approve')<>1 then raise exception 'Decision history incorrect'; end if;
 end $$;
+
+alter table complaints add column closed_at timestamptz;
+\ir ../src/db/migrations/add_workspace_policies.sql
+\ir ../src/db/migrations/auto_turns.sql
+do $$
+declare org uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid(); msg uuid:=gen_random_uuid();
+policy uuid:=gen_random_uuid(); refs jsonb; next_msg uuid:=gen_random_uuid();
+begin
+  insert into organizations values(org);
+  insert into complaints(id,org_id,status,isolation_review_required) values(ticket,org,'pending',false);
+  insert into complaint_messages(id,org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(msg,org,ticket,'customer','customer','Where is my order?',10);
+  refs:=jsonb_build_array(jsonb_build_object('policyId',policy,'version',1));
+  if reserve_auto_turn(org,ticket,msg,'reply','note',refs)<>'skip' then raise exception 'Missing policy accepted'; end if;
+  insert into workspace_policy_versions values(org,policy,1,'Delivery','Track the shipment.','customer','published');
+  if reserve_auto_turn(org,ticket,msg,'reply','note',refs)<>'send'
+    or reserve_auto_turn(org,ticket,msg,'reply','note',refs)<>'skip' then raise exception 'Reservation failure'; end if;
+  perform settle_auto_turn(org,ticket,msg,11,'Track the shipment.');
+  perform settle_auto_turn(org,ticket,msg,11,'Duplicate');
+  if (select count(*) from complaint_messages where complaint_id=ticket and sender_type='agent')<>1 then raise exception 'Transcript duplicated'; end if;
+  insert into complaint_messages(id,org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(next_msg,org,ticket,'customer','customer','That solved it.',12);
+  if reserve_auto_turn(org,ticket,next_msg,'resolved','Confirmed','[]')<>'done'
+    then raise exception 'Confirmation failure'; end if;
+  if (select status from complaints where id=ticket)<>'resolved' then raise exception 'Ticket still open'; end if;
+end $$;
 rollback;
