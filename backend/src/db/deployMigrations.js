@@ -136,6 +136,11 @@ try {
         ${readFileSync(new URL('./migrations/add_policy_vectors.sql', import.meta.url), 'utf8')}
         insert into resolvedesk_migrations.applied values ('policy_vectors_v1');
       \\endif
+      select not exists (select 1 from resolvedesk_migrations.applied where version='policy_children_v1') as children_pending \\gset
+      \\if :children_pending
+        ${readFileSync(new URL('./migrations/add_policy_children.sql', import.meta.url), 'utf8')}
+        insert into resolvedesk_migrations.applied values ('policy_children_v1');
+      \\endif
       notify pgrst, 'reload schema';
     `);
   }

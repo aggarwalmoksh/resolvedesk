@@ -47,3 +47,33 @@ test('indexing requires explicit overlapping workspace approval', t => {
   process.env.AI_POLICY_INDEX_WORKSPACE_IDS = 'b,c';
   assert.deepEqual(indexingOrgs(), ['b']);
 });
+
+test('local retrieval embeds the rewrite, reranks children and returns distinct cited parents', async t => {
+  const previous = process.env.AI_POLICY_MODEL_PROVIDER;
+  process.env.AI_POLICY_MODEL_PROVIDER = 'local';
+  t.after(() => {
+    if (previous === undefined) delete process.env.AI_POLICY_MODEL_PROVIDER;
+    else process.env.AI_POLICY_MODEL_PROVIDER = previous;
+  });
+  const candidates = [1, 2, 3, 4, 5, 5].map((n, i) => ({
+    policyId: 'p', version: 2, section: 'Chunk ' + n, excerpt: 'Parent ' + n, child: 'Child ' + i,
+  }));
+  const result = await hybridSearch({orgId:'tenant-a', audience:'customer', query:'wapas kab?'}, {
+    infer: async () => ({english:'return deadline'}),
+    vectors: async ([text], query) => {
+      assert.equal(text, 'return deadline');
+      assert.equal(query, true);
+      return [Array(384).fill(1)];
+    },
+    db: {rpc: async (name,args) => {
+      assert.equal(name,'search_policy_children');
+      assert.equal(args.p_org,'tenant-a');
+      assert.equal(args.p_model,'Xenova/bge-small-en-v1.5');
+      assert.equal(JSON.parse(args.p_embedding).length,384);
+      return {data:candidates};
+    }},
+    rerank: async (_, rows) => rows.toReversed(),
+  });
+  assert.deepEqual(result.map(row => row.excerpt), ['Parent 5','Parent 4','Parent 3','Parent 2']);
+  assert.ok(result.every(row => !('child' in row)));
+});
