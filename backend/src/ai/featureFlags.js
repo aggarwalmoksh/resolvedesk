@@ -65,16 +65,17 @@ function envFallback(feature, workspaceId, env) {
  * Invalidates cache immediately.
  */
 export async function setAiFeatureFlags(orgId, flags) {
-  const { error } = await supabase
-    .from('ai_feature_flags')
-    .upsert({
-      org_id: orgId,
-      chatbot_enabled: flags.chatbot ?? false,
-      ticket_assist_enabled: flags.ticketAssist ?? false,
-      auto_reply_enabled: flags.autoReply ?? false,
-      auto_reply_from: flags.autoReplyFrom ?? null,
-      updated_at: new Date().toISOString(),
-    });
+  const changes = { updated_at: new Date().toISOString() };
+  for (const [key, column] of Object.entries(featureColumns)) {
+    if (typeof flags[key] === 'boolean') changes[column] = flags[key];
+  }
+  if (Object.hasOwn(flags, 'autoReplyFrom')) changes.auto_reply_from = flags.autoReplyFrom;
+  // Seed first-time settings with the same defaults owners see before their first edit.
+  const { error: insertError } = await supabase.from('ai_feature_flags').upsert({
+    org_id: orgId, chatbot_enabled: true, ticket_assist_enabled: true, ...changes,
+  }, { onConflict: 'org_id', ignoreDuplicates: true });
+  if (insertError) throw insertError;
+  const { error } = await supabase.from('ai_feature_flags').update(changes).eq('org_id', orgId);
   if (error) throw error;
 
   // Invalidate cache
