@@ -3,13 +3,13 @@ import { clerkClient, getAuth, verifyToken } from '@clerk/express';
 import { authMiddleware, sanitizeUser } from '../middleware/authMiddleware.js';
 import { store, DEFAULT_PERMISSIONS } from '../db/store.js';
 import { complaintAssigneeScope } from '../middleware/rbacMiddleware.js';
-import { CLERK_SECRET_KEY, IS_CLERK_CONFIGURED } from '../config.js';
+import { CLERK_SECRET_KEY, LOCAL_DEMO } from '../config.js';
 import { setAiFeatureFlags } from '../ai/featureFlags.js';
 
 const router = express.Router();
 
 async function clerkIdentity(req) {
-  if (!IS_CLERK_CONFIGURED) {
+  if (LOCAL_DEMO) {
     const authHeader = req.headers.authorization;
     let demoId = 'demo_owner_1';
     if (authHeader && authHeader.startsWith('Bearer ')) {

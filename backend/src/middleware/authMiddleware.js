@@ -1,6 +1,6 @@
 import { getAuth, verifyToken } from '@clerk/express';
 import { store } from '../db/store.js';
-import { CLERK_SECRET_KEY, IS_CLERK_CONFIGURED } from '../config.js';
+import { CLERK_SECRET_KEY, LOCAL_DEMO } from '../config.js';
 
 export function sanitizeUser(user) {
   if (!user) return null;
@@ -13,7 +13,7 @@ export async function authMiddleware(req, res, next) {
   try {
     let userId = null;
 
-    if (!IS_CLERK_CONFIGURED) {
+    if (LOCAL_DEMO) {
       const authHeader = req.headers.authorization;
       if (authHeader && authHeader.startsWith('Bearer ')) {
         const rawToken = authHeader.slice(7).trim();

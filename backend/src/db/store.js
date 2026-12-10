@@ -1,9 +1,6 @@
-import { IS_SUPABASE_CONFIGURED } from '../config.js';
-import * as supabaseStore from './supabaseStore.js';
-import * as mockStore from './mockStore.js';
+import { LOCAL_DEMO } from '../config.js';
 
-const active = IS_SUPABASE_CONFIGURED ? supabaseStore : mockStore;
+// Production has no local fallback when Supabase is unavailable.
+const active = LOCAL_DEMO ? await import('./mockStore.js') : await import('./supabaseStore.js');
 
-export const store = active.store;
-export const PLANS = active.PLANS;
-export const DEFAULT_PERMISSIONS = active.DEFAULT_PERMISSIONS;
+export const { store, PLANS, DEFAULT_PERMISSIONS } = active;

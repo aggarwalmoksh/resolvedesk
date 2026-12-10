@@ -1,3 +1,4 @@
+import { LOCAL_DEMO } from '../config.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 
 function encryptionKey() {
@@ -5,7 +6,7 @@ function encryptionKey() {
   if (/^[a-f0-9]{64}$/i.test(key || '')) {
     return Buffer.from(key, 'hex');
   }
-  if (!key && !process.env.SUPABASE_URL) {
+  if (!key && LOCAL_DEMO) {
     return createHash('sha256').update('resolvedesk-local-dev-bot-key').digest();
   }
   throw new Error('BOT_TOKEN_ENCRYPTION_KEY must contain 64 hexadecimal characters.');

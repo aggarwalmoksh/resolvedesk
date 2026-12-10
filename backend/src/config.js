@@ -21,7 +21,7 @@ if (envPath) {
   dotenv.config();
 }
 
-export const PORT = Number(process.env.APP_PORT) || 3000;
+export const PORT = Number(process.env.PORT || process.env.APP_PORT) || 3000;
 export const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN?.trim();
 export const SECRET_TOKEN = process.env.SECRET_TOKEN?.replace(/^["']|["']$/g, '').trim();
 export const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL?.trim();
@@ -36,28 +36,10 @@ export const CORS_ORIGINS = (process.env.CORS_ORIGIN || FRONTEND_URL || '')
   .split(',')
   .map(origin => origin.trim().replace(/\/$/, ''))
   .filter(Boolean);
-let supabaseReachable = false;
-if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
-  try {
-    const parsed = new URL(SUPABASE_URL);
-    if (parsed.hostname.endsWith('.invalid')) {
-      supabaseReachable = true;
-    } else if (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      !/placeholder|example\.com|your-project/i.test(parsed.hostname)
-    ) {
-      const probe = await fetch(`${SUPABASE_URL.replace(/\/+$/, '')}/rest/v1/`, {
-        method: 'HEAD',
-        headers: { apikey: SUPABASE_SERVICE_ROLE_KEY },
-        signal: AbortSignal.timeout(2000),
-      });
-      supabaseReachable = probe.status < 500;
-    }
-  } catch {
-    supabaseReachable = false;
-  }
-}
-export const IS_SUPABASE_CONFIGURED = supabaseReachable;
+export const IS_SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+export const LOCAL_DEMO = process.env.RESOLVEDESK_LOCAL_DEMO === 'true' &&
+  process.env.NODE_ENV !== 'production' && !process.env.RENDER &&
+  !SUPABASE_URL && !SUPABASE_SERVICE_ROLE_KEY && !CLERK_SECRET_KEY && !CLERK_PUBLISHABLE_KEY;
 function isValidClerkPublishableKey(key) {
   if (!key || !/^pk_(test|live)_/.test(key)) return false;
   const parts = key.split('_');
