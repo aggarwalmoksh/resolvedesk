@@ -7,7 +7,7 @@
     "dev:all": "node server.js",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
-    "start": "NODE_ENV=production node server.js",
+"start": "npm --prefix backend install && NODE_ENV=production node server.js",
     "build": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build",
     "test": "npm --prefix backend test",
     "set-webhook": "npm --prefix backend run set-webhook",

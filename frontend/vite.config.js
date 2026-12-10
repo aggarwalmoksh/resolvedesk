@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const backendPort = process.env.VITE_BACKEND_PORT || 3000;
+const backendTarget = `http://localhost:${backendPort}`;
+
 export default defineConfig({
   plugins: [react()],
   build: {
@@ -24,11 +27,21 @@ export default defineConfig({
     allowedHosts: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: backendTarget,
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err, req, res) => {
+            if (res && res.writeHead && !res.headersSent) {
+              res.writeHead(503, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                error: `Backend API is currently starting or unreachable on port ${backendPort}. Please start your backend with "npm run dev".`
+              }));
+            }
+          });
+        }
       },
       '/telegram': {
-        target: 'http://localhost:3000',
+        target: backendTarget,
         changeOrigin: true,
       }
     }
