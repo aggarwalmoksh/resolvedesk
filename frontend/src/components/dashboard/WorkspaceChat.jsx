@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Database, FileText, Send, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../../services/api';
 

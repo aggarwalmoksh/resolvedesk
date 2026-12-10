@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
+import { SignIn, SignUp } from '@clerk/react';
 import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ClerkProvider } from '@clerk/react';
@@ -155,8 +156,8 @@ export default function Root() {
                 <Route index element={
                   <DashboardView />
                 } />
-                <Route path="sign-in/*" />
-                <Route path="sign-up/*" />
+                <Route path="sign-in/*" element={<SignIn routing="path" />} />
+                <Route path="sign-up/*" element={<SignUp routing="path" />} />
                 <Route path="insights" element={<DashboardView />} />
                 <Route path="dashboard" element={<DashboardView />} />
                 <Route path="inbox" element={
