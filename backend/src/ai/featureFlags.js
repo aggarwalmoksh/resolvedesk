@@ -46,8 +46,10 @@ export async function isAiFeatureEnabled(feature, workspaceId, env = process.env
     }
 
     if (!error && !data) {
-      const defaultOn = feature === 'chatbot' || feature === 'ticketAssist';
-      if (defaultOn && env[feature === 'chatbot' ? 'AI_CHATBOT_ENABLED' : 'AI_TICKET_ASSIST_ENABLED'] !== 'false') {
+      const envVar = feature === 'chatbot' ? 'AI_CHATBOT_ENABLED'
+        : feature === 'ticketAssist' ? 'AI_TICKET_ASSIST_ENABLED'
+        : 'AI_AUTO_REPLY_ENABLED';
+      if (env[envVar] !== 'false') {
         return true;
       }
       return envFallback(feature, workspaceId, env);
@@ -92,7 +94,7 @@ export async function setAiFeatureFlags(orgId, flags) {
   }
   // Seed first-time settings with the same defaults owners see before their first edit.
   const { error: insertError } = await supabase.from('ai_feature_flags').upsert({
-    org_id: orgId, chatbot_enabled: true, ticket_assist_enabled: true, ...changes,
+    org_id: orgId, chatbot_enabled: true, ticket_assist_enabled: true, auto_reply_enabled: true, ...changes,
   }, { onConflict: 'org_id', ignoreDuplicates: true });
   if (insertError) throw insertError;
   const { error } = await supabase.from('ai_feature_flags').update(changes).eq('org_id', orgId);
@@ -106,7 +108,8 @@ export async function setAiFeatureFlags(orgId, flags) {
 
 /**
  * List workspace IDs eligible for background ticket assist polling.
- * Combines DB-enabled workspaces with AI_ENABLED_WORKSPACE_IDS while honoring DB opt-outs.
+ * Automatically includes any workspace with published policy docs (plus env allowlist),
+ * while honoring explicit ticket_assist_enabled = false opt-outs in ai_feature_flags.
  */
 export async function listTicketAssistOrgIds(env = process.env) {
   const ids = new Set(
@@ -117,16 +120,23 @@ export async function listTicketAssistOrgIds(env = process.env) {
   );
   if (!supabase) return [...ids];
   try {
-    const { data, error } = await supabase
-      .from('ai_feature_flags')
-      .select('org_id, ticket_assist_enabled');
-    if (error) {
-      if (['42P01', 'PGRST205'].includes(error.code)) return [...ids];
-      throw error;
+    const [{ data: policyOrgs }, { data: flagRows, error: flagError }] = await Promise.all([
+      supabase
+        .from('workspace_policy_heads')
+        .select('org_id')
+        .not('published_version', 'is', null),
+      supabase
+        .from('ai_feature_flags')
+        .select('org_id, ticket_assist_enabled'),
+    ]);
+    for (const row of policyOrgs || []) {
+      if (row.org_id) ids.add(row.org_id);
     }
-    for (const row of data || []) {
-      if (row.ticket_assist_enabled === true) ids.add(row.org_id);
-      else if (row.ticket_assist_enabled === false) ids.delete(row.org_id);
+    if (!flagError) {
+      for (const row of flagRows || []) {
+        if (row.ticket_assist_enabled === true) ids.add(row.org_id);
+        else if (row.ticket_assist_enabled === false) ids.delete(row.org_id);
+      }
     }
   } catch {
     // Keep env allowlist if DB query fails transiently.
@@ -136,14 +146,14 @@ export async function listTicketAssistOrgIds(env = process.env) {
 
 /**
  * Get all feature flags for an organization.
- * DEFAULTS TO ENABLED for chatbot & ticketAssist (opt-out model).
+ * DEFAULTS TO ENABLED (opt-out model).
  * Returns defaults if table doesn't exist (e.g., migration not run).
  */
 export async function getAiFeatureFlags(orgId) {
   const defaults = {
     chatbot_enabled: true,
     ticket_assist_enabled: true,
-    auto_reply_enabled: false,
+    auto_reply_enabled: true,
     auto_reply_from: null,
   };
   if (!supabase) throw new Error('Workspace feature settings are unavailable.');

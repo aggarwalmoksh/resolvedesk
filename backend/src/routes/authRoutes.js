@@ -90,7 +90,7 @@ router.post('/onboard-business', async (req, res, next) => {
     await setAiFeatureFlags(org.id, {
       chatbot: true,
       ticketAssist: true,
-      autoReply: false,
+      autoReply: true,
     });
 
     res.status(201).json({ status: 'success', data: { user: sanitizeUser(user), org } });
