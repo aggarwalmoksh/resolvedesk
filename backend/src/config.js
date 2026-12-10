@@ -21,7 +21,16 @@ if (envPath) {
   dotenv.config();
 }
 
-export const PORT = Number(process.env.PORT || process.env.APP_PORT) || 3000;
+// Read PORT from environment with proper fallback
+// Render sets PORT env var; dotenv loads backend/.env; default to 3000
+const rawPort = process.env.PORT || process.env.APP_PORT;
+const parsedPort = rawPort ? Number(rawPort) : NaN;
+export const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3000;
+
+// Debug: log the resolved port in non-production
+if (process.env.NODE_ENV !== 'production') {
+  console.log(`[config] PORT resolved to: ${PORT} (raw: ${rawPort})`);
+}
 export const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN?.trim();
 export const SECRET_TOKEN = process.env.SECRET_TOKEN?.replace(/^["']|["']$/g, '').trim();
 export const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL?.trim();
