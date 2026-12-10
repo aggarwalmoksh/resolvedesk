@@ -2,6 +2,10 @@
   "name": "resolvedesk",
   "version": "2.0.0",
   "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
     "dev": "node server.js",
     "dev:all": "node server.js",
