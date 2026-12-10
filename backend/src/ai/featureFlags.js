@@ -89,47 +89,23 @@ export async function setAiFeatureFlags(orgId, flags) {
  * Returns defaults if table doesn't exist (e.g., migration not run).
  */
 export async function getAiFeatureFlags(orgId) {
-  if (!supabase) {
-    return {
-      chatbot_enabled: true,      // DEFAULT ON
-      ticket_assist_enabled: true, // DEFAULT ON
-      auto_reply_enabled: false,   // DEFAULT OFF (opt-in)
-      auto_reply_from: null,
-    };
+  const defaults = {
+    chatbot_enabled: true,
+    ticket_assist_enabled: true,
+    auto_reply_enabled: false,
+    auto_reply_from: null,
+  };
+  if (!supabase) throw new Error('Workspace feature settings are unavailable.');
+  const { data, error } = await supabase
+    .from('ai_feature_flags')
+    .select('chatbot_enabled, ticket_assist_enabled, auto_reply_enabled, auto_reply_from')
+    .eq('org_id', orgId)
+    .maybeSingle();
+  if (error) {
+    if (['42P01', 'PGRST205'].includes(error.code)) return defaults;
+    throw new Error('Could not read workspace feature settings.');
   }
-  try {
-    const { data, error } = await supabase
-      .from('ai_feature_flags')
-      .select('chatbot_enabled, ticket_assist_enabled, auto_reply_enabled, auto_reply_from')
-      .eq('org_id', orgId)
-      .maybeSingle();
-    if (error) {
-      // Table might not exist yet (migration not run) - return defaults
-      if (error.code === '42P01') { // undefined_table
-        return {
-          chatbot_enabled: true,      // DEFAULT ON
-          ticket_assist_enabled: true, // DEFAULT ON
-          auto_reply_enabled: false,
-          auto_reply_from: null,
-        };
-      }
-      throw error;
-    }
-    // DEFAULT ON if no row exists (new org)
-    return data ?? {
-      chatbot_enabled: true,      // DEFAULT ON
-      ticket_assist_enabled: true, // DEFAULT ON
-      auto_reply_enabled: false,   // DEFAULT OFF (opt-in)
-      auto_reply_from: null,
-    };
-  } catch {
-    return {
-      chatbot_enabled: true,      // DEFAULT ON
-      ticket_assist_enabled: true, // DEFAULT ON
-      auto_reply_enabled: false,
-      auto_reply_from: null,
-    };
-  }
+  return data ?? defaults;
 }
 
 /**

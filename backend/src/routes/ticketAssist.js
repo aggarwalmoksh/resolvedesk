@@ -3,11 +3,28 @@ import { authMiddleware } from '../middleware/authMiddleware.js';
 import { complaintAssigneeScope } from '../middleware/rbacMiddleware.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
-import { isAiFeatureEnabled } from '../ai/featureFlags.js';
+import { getAiFeatureFlags, isAiFeatureEnabled } from '../ai/featureFlags.js';
 
 const router = express.Router();
 router.use(authMiddleware);
 const enabled = (req, key) => isAiFeatureEnabled(key, req.org.id);
+router.post('/chat', async (req, res, next) => {
+  try {
+    const question = req.body?.question;
+    if (typeof question !== 'string' || !question.trim() || question.length > 1000)
+      return res.status(400).json({ error: 'Enter a question of up to 1,000 characters.' });
+    const flags = await getAiFeatureFlags(req.org.id);
+    if (!flags.chatbot_enabled) return res.status(403).json({ error: 'Workspace chat is turned off.' });
+    const { answerWorkspaceQuestion } = await import('../ai/workspaceAssistant.js');
+    const data = await answerWorkspaceQuestion({
+      orgId: req.org.id, participant: complaintAssigneeScope(req.user), question,
+      canViewAnalytics: req.user.role === 'owner' || req.user.permissions?.can_view_analytics === true,
+    });
+    res.json({ data });
+  } catch (error) {
+    next(error);
+  }
+});
 router.get('/reviews/:id', async (req, res, next) => {
   try {
     if (!enabled(req, 'ticketAssist')) return res.json({ data: null });

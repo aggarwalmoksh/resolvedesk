@@ -33,7 +33,7 @@ function BreakdownChips({ label, map }) {
 }
 
 export function WorkspaceChat({ onClose }) {
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [question, setQuestion] = useState('');
@@ -47,11 +47,12 @@ export function WorkspaceChat({ onClose }) {
 
   useEffect(() => {
     let active = true;
+    setEnabled(null);
     setLoadError(false);
     api
       .aiFeatures()
       .then((f) => {
-        if (active) setEnabled(Boolean(f?.chatbot));
+        if (active) setEnabled(f?.chatbot_enabled === true);
       })
       .catch(() => { if (active) setLoadError(true); });
     return () => {
@@ -66,7 +67,8 @@ export function WorkspaceChat({ onClose }) {
   if (loadError) return <section className="rd-panel rd-panel-heading" role="status">
     Workspace chat couldn’t load. <button className="rd-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
   </section>;
-  if (!enabled) return null;
+  if (enabled === null) return <p className="rd-panel-heading" role="status">Loading workspace chat…</p>;
+  if (!enabled) return <p className="rd-panel-heading" role="status">Workspace chat is turned off for this workspace.</p>;
 
   async function submitQuestion(rawText) {
     const text = String(rawText || '').trim();
