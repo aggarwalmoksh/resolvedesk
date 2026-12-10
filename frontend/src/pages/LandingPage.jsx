@@ -190,12 +190,12 @@ export default function LandingPage() {
         <div className="relative mx-auto max-w-6xl px-5 sm:px-8 text-center">
           {/* Specific Headline — NO sloppy badges, NO italics */}
           <h1 className="text-4xl sm:text-6xl font-semibold tracking-tight text-text-primary text-balance leading-[1.12] max-w-4xl mx-auto">
-            Turn fragmented Telegram chats into structured support resolutions.
+            Turn Telegram chats into clear resolutions.
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-6 text-base sm:text-lg text-text-secondary leading-relaxed text-pretty max-w-2xl mx-auto">
-            Route incoming complaints from your Telegram bots directly into one collaborative workspace. Assign teammates, resolve issues, and eliminate dropped tickets.
+          <p className="mt-5 text-base sm:text-lg text-text-secondary leading-relaxed text-balance max-w-3xl mx-auto">
+            Route Telegram complaints into one shared inbox—assign teammates and resolve every ticket.
           </p>
 
           {/* Hero CTAs: Primary (Coral 10%) + Secondary (Teal/Stone) */}
@@ -468,47 +468,146 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* How it Works / Workflow Steps */}
-      <section id="how-it-works" className="rd-dot-field relative py-24 border-b border-border-default">
+      {/* Policy RAG Evaluation Proof */}
+      <section aria-labelledby="rag-eval-heading" className="rd-dot-field relative py-20 border-b border-border-default">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-16">
-            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
-              Implementation
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-text-primary mt-2">
-              Ready in three simple steps
-            </h2>
-            <p className="text-sm text-text-secondary mt-3">
-              No custom coding required. Link your bot token and start triaging messages immediately.
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8">
+            <div>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
+                Policy Assistant Benchmarks
+              </span>
+              <h2 id="rag-eval-heading" className="text-2xl sm:text-3xl font-semibold tracking-tight text-text-primary mt-1">
+                Grounded policy retrieval, measured
+              </h2>
+            </div>
+            <p className="text-sm text-text-secondary max-w-md">
+              Measured across 27 English &amp; Hinglish support queries spanning the active workspace and 18-section SOP corpus in local fallback mode.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              {
-                step: '1',
-                title: 'Paste Bot Token',
-                desc: 'Generate a token with @BotFather and paste it into ResolveDesk to securely hook updates.',
-              },
-              {
-                step: '2',
-                title: 'Invite Teammates',
-                desc: 'Assign roles to agents and admins so tickets get claimed without collision or overlap.',
-              },
-              {
-                step: '3',
-                title: 'Resolve from Inbox',
-                desc: 'Reply directly to customer Telegram accounts right from the central web console.',
-              },
-            ].map((s) => (
-              <div key={s.step} className="card p-6 bg-surface-1 border border-border-default space-y-3">
-                <span className="h-7 w-7 rounded-md bg-surface-2 text-text-primary flex items-center justify-center font-mono text-xs font-semibold border border-border-default">
-                  {s.step}
-                </span>
-                <h3 className="text-base font-semibold text-text-primary">{s.title}</h3>
-                <p className="text-sm text-text-secondary leading-relaxed">{s.desc}</p>
+          <div className="grid grid-cols-1 lg:grid-cols-5 rounded-[var(--radius-lg)] border border-border-default bg-surface-1 divide-y lg:divide-y-0 lg:divide-x divide-border-default overflow-hidden">
+            <div className="p-6">
+              <div className="text-xs font-medium text-text-secondary">Recall@3</div>
+              <div className="mt-2 text-3xl font-medium tracking-tight text-text-primary tabular">
+                96.3%
               </div>
-            ))}
+              <p className="mt-2 text-xs text-text-tertiary leading-relaxed">
+                Target section in top 3 across 27 queries · 93.3% on 18-section corpus
+              </p>
+            </div>
+
+            <div className="p-6">
+              <div className="text-xs font-medium text-text-secondary">MRR</div>
+              <div className="mt-2 text-3xl font-medium tracking-tight text-text-primary tabular">
+                0.87
+              </div>
+              <p className="mt-2 text-xs text-text-tertiary leading-relaxed">
+                Mean reciprocal rank across 27 queries · 0.83 on 18-section corpus
+              </p>
+            </div>
+
+            <div className="p-6">
+              <div className="text-xs font-medium text-text-secondary">Faithfulness</div>
+              <div className="mt-2 text-3xl font-medium tracking-tight text-brand-500 tabular">
+                88.9%
+              </div>
+              <p className="mt-2 text-xs text-text-tertiary leading-relaxed">
+                Grounded citation alignment across all 27 evaluated queries
+              </p>
+            </div>
+
+            <div className="p-6">
+              <div className="text-xs font-medium text-text-secondary">F1 Score</div>
+              <div className="mt-2 text-3xl font-medium tracking-tight text-text-primary tabular">
+                0.58
+              </div>
+              <p className="mt-2 text-xs text-text-tertiary leading-relaxed">
+                Token-level answer F1 across 27 queries in deterministic fallback
+              </p>
+            </div>
+
+            <div className="p-6">
+              <div className="text-xs font-medium text-text-secondary">p95 Latency</div>
+              <div className="mt-2 text-3xl font-medium tracking-tight text-text-primary tabular">
+                4.9 ms
+              </div>
+              <p className="mt-2 text-xs text-text-tertiary leading-relaxed">
+                95th-percentile in-process retrieval &amp; fallback synthesis time
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How it Works / Workflow Steps */}
+      <section id="how-it-works" className="rd-dot-field relative py-24 border-b border-border-default">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+            <div className="lg:col-span-5 lg:sticky lg:top-24">
+              <p className="text-xs font-medium text-brand-500">
+                Workflow
+              </p>
+              <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-text-primary text-balance mt-2">
+                Ready in three simple steps
+              </h2>
+              <p className="text-sm sm:text-base text-text-secondary leading-relaxed mt-4 max-w-md">
+                No custom coding required. Link your bot token and start triaging customer messages immediately.
+              </p>
+              <div className="mt-7">
+                <ActionButton
+                  to="/app/sign-up"
+                  className="btn btn-secondary min-h-[44px] px-5 text-sm font-medium"
+                  label="Connect your first bot"
+                  hover="Start setup"
+                  pressed="Opening…"
+                />
+              </div>
+            </div>
+
+            <ol className="lg:col-span-7 border-y border-border-default divide-y divide-border-default">
+              {[
+                {
+                  step: '01',
+                  title: 'Paste your bot token',
+                  detail: '@BotFather webhook',
+                  desc: 'Generate a token with @BotFather and paste it into ResolveDesk to verify and subscribe to live updates automatically.',
+                },
+                {
+                  step: '02',
+                  title: 'Invite your support team',
+                  detail: 'Role-based access',
+                  desc: 'Assign admin or agent permissions so incoming tickets get claimed cleanly without duplicate replies or collisions.',
+                },
+                {
+                  step: '03',
+                  title: 'Reply directly from the inbox',
+                  detail: 'Two-way Telegram sync',
+                  desc: 'Respond to customer Telegram threads, leave private internal notes, and close resolved tickets from one console.',
+                },
+              ].map((s) => (
+                <li
+                  key={s.step}
+                  className="py-7 sm:py-8 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-baseline"
+                >
+                  <span className="sm:col-span-2 font-mono text-sm font-medium tabular text-brand-500">
+                    {s.step}
+                  </span>
+                  <div className="sm:col-span-10 space-y-1.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <h3 className="text-lg font-semibold tracking-tight text-text-primary">
+                        {s.title}
+                      </h3>
+                      <span className="font-mono text-xs text-text-tertiary">
+                        {s.detail}
+                      </span>
+                    </div>
+                    <p className="text-sm text-text-secondary leading-relaxed">
+                      {s.desc}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </section>

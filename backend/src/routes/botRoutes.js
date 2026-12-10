@@ -6,7 +6,7 @@ import { requirePermission } from '../middleware/rbacMiddleware.js';
 import { checkBotQuota } from '../middleware/quotaMiddleware.js';
 import { store } from '../db/store.js';
 import { verifyBotToken, registerBotWebhook, deleteBotWebhook } from '../services/telegramService.js';
-import { PORT, PUBLIC_BASE_URL } from '../config.js';
+import { LOCAL_DEMO, PORT, PUBLIC_BASE_URL } from '../config.js';
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -81,10 +81,16 @@ router.post('/', requirePermission('can_manage_bots'), checkBotQuota, async (req
     });
 
     // Reserve the token before registering so a concurrent link cannot replace the webhook.
-    try {
-      await registerBotWebhook(cleanToken, webhookUrl, secretToken);
-    } catch {
-      console.warn('Telegram webhook registration failed. Use Sync to retry.');
+    if (PUBLIC_BASE_URL || !LOCAL_DEMO) {
+      try {
+        await registerBotWebhook(cleanToken, webhookUrl, secretToken);
+      } catch {
+        console.warn('Telegram webhook registration failed. Use Sync to retry.');
+      }
+    } else {
+      try {
+        await deleteBotWebhook(cleanToken);
+      } catch {}
     }
 
     res.status(201).json({
@@ -137,6 +143,15 @@ router.post('/:id/sync', requirePermission('can_manage_bots'), async (req, res) 
       return res.status(404).json({ error: 'Bot not found in your organization' });
     }
 
+    if (LOCAL_DEMO && !PUBLIC_BASE_URL) {
+      await deleteBotWebhook(readBotToken(bot));
+      await store.updateBot(bot.id, req.org.id, { status: 'active' });
+      return res.json({
+        status: 'success',
+        message: `Bot @${bot.bot_username} switched to live Telegram polling!`,
+      });
+    }
+
     const baseUrl = (PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
     const webhookUrl = `${baseUrl}/telegram/webhook/${bot.id}`;
 
@@ -178,11 +193,15 @@ router.post('/:id/activate', requirePermission('can_manage_bots'), async (req, r
       } catch (e) {}
     }
 
-    // Activate target bot and re-register webhook
+    // Activate target bot and re-register webhook (or delete stale webhook in polling mode)
     const activated = await store.updateBot(targetBot.id, req.org.id, { status: 'active' });
     try {
-      if (targetBot.webhook_url && targetBot.secret_token) {
-        await registerBotWebhook(readBotToken(targetBot), targetBot.webhook_url, targetBot.secret_token);
+      if (PUBLIC_BASE_URL || !LOCAL_DEMO) {
+        if (targetBot.webhook_url && targetBot.secret_token) {
+          await registerBotWebhook(readBotToken(targetBot), targetBot.webhook_url, targetBot.secret_token);
+        }
+      } else {
+        await deleteBotWebhook(readBotToken(targetBot));
       }
     } catch (e) {}
 

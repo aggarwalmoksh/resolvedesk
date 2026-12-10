@@ -470,31 +470,54 @@ class MockStore {
       };
       this.customers.push(customer);
     }
-    const org = await this.getOrgById(org_id);
-    const seq = (org?.ticket_seq || 1000) + 1;
-    if (org) org.ticket_seq = seq;
-    const ticketNumber = `#TICK-${seq}`;
-    const complaint = {
-      id: crypto.randomUUID(),
-      org_id,
-      bot_id,
-      customer_id: customer.id,
-      ticket_number: ticketNumber,
-      title: payload.text.slice(0, 60),
-      description: payload.text,
-      category: payload.category || 'other',
-      priority: 'medium',
-      status: 'pending',
-      assigned_to: null,
-      collaborator_ids: [],
-      isolation_review_required: false,
-      telegram_chat_id: payload.chat_id,
-      closed_at: null,
-      created_at: now,
-      updated_at: now,
-    };
-    this.complaints.push(complaint);
-    await this.addMessage({
+    const openComplaint = this.complaints
+      .filter(c =>
+        c.org_id === org_id &&
+        c.bot_id === bot_id &&
+        c.customer_id === customer.id &&
+        (c.telegram_chat_id === payload.chat_id || (c.telegram_chat_id == null && payload.chat_id === customer.telegram_user_id)) &&
+        ['pending', 'in_progress'].includes(c.status)
+      )
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+
+    const isNew = !openComplaint;
+    let complaint = openComplaint;
+    let ticketNumber = complaint?.ticket_number;
+
+    if (isNew) {
+      const org = await this.getOrgById(org_id);
+      const seq = (org?.ticket_seq || 1000) + 1;
+      if (org) org.ticket_seq = seq;
+      ticketNumber = `#TICK-${seq}`;
+      complaint = {
+        id: crypto.randomUUID(),
+        org_id,
+        bot_id,
+        customer_id: customer.id,
+        ticket_number: ticketNumber,
+        title: payload.text.slice(0, 60),
+        description: payload.text,
+        category: payload.category || 'other',
+        priority: 'medium',
+        status: 'pending',
+        assigned_to: null,
+        collaborator_ids: [],
+        isolation_review_required: false,
+        telegram_chat_id: payload.chat_id,
+        closed_at: null,
+        created_at: now,
+        updated_at: now,
+        ai_triage_pending: true,
+        assist_revision: 0,
+      };
+      this.complaints.push(complaint);
+    } else {
+      complaint.description = `${complaint.description}\n---\n[Update]: ${payload.text}`;
+      complaint.telegram_chat_id = payload.chat_id;
+      complaint.updated_at = now;
+    }
+
+    const msg = await this.addMessage({
       org_id,
       complaint_id: complaint.id,
       sender_type: 'customer',
@@ -502,9 +525,23 @@ class MockStore {
       sender_name: [customer.first_name, customer.last_name].filter(Boolean).join(' ') || customer.username || 'Customer',
       message_text: payload.text,
       telegram_message_id: payload.message_id,
+      telegram_received_at: now,
     });
+
+    complaint.ai_assist_pending = true;
+    complaint.assist_revision = (complaint.assist_revision || 0) + 1;
+    complaint.latest_customer_message_id = msg.id;
+    complaint.latest_customer_message = payload.text;
+
     this.bumpRevision(org_id);
-    return { bot_id, org_id, chat_id: payload.chat_id, message_id: payload.message_id, ticket_number: ticketNumber };
+    return {
+      bot_id,
+      org_id,
+      chat_id: payload.chat_id,
+      message_id: payload.message_id,
+      complaint_id: complaint.id,
+      ...(isNew ? { ticket_number: ticketNumber } : {}),
+    };
   }
 
   async getWorkspaceRevision(orgId) {
@@ -673,7 +710,9 @@ class MockStore {
   }
 
   async getCurrentRefundReview(orgId, complaintId) {
-    return this.refundReviews.find(r => r.org_id === orgId && r.complaint_id === complaintId) || null;
+    return this.refundReviews.find(
+      r => r.org_id === orgId && r.complaint_id === complaintId && r.refund !== false
+    ) || null;
   }
 
   async getRefundReceipt(orgId, complaintId, messageId, userId) {
@@ -693,6 +732,198 @@ class MockStore {
     review.decided_by = userId;
     this.bumpRevision(orgId);
     return true;
+  }
+
+  async claimLocalTriage() {
+    const ticket = this.complaints.find(
+      c => c.ai_triage_pending && !c.isolation_review_required && ['pending', 'in_progress'].includes(c.status)
+    );
+    if (!ticket) return null;
+    ticket.ai_triage_pending = false;
+    const customerMsgs = this.complaint_messages
+      .filter(m => m.complaint_id === ticket.id && m.sender_type === 'customer')
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    return {
+      org_id: ticket.org_id,
+      complaint_id: ticket.id,
+      opening_text: customerMsgs[0]?.message_text || ticket.description,
+      latest_text: customerMsgs[customerMsgs.length - 1]?.message_text || ticket.description,
+    };
+  }
+
+  async finishLocalTriage({ orgId, complaintId, title, category, priority }) {
+    const ticket = this.complaints.find(c => c.id === complaintId && c.org_id === orgId);
+    if (!ticket) return;
+    if (title) ticket.title = title;
+    if (category && !ticket.category_manually_set) ticket.category = category;
+    if (priority && !ticket.priority_manually_set) ticket.priority = priority;
+    ticket.ai_triage_pending = false;
+    ticket.updated_at = new Date().toISOString();
+    this.bumpRevision(orgId);
+  }
+
+  async listPendingLocalAssist(orgIds) {
+    const allowed = new Set(orgIds);
+    const refundRe = /(refund|reimburse|money back|charged twice|duplicate charge|paise wapas)/i;
+    return this.complaints
+      .filter(c =>
+        allowed.has(c.org_id) &&
+        c.ai_assist_pending &&
+        c.latest_customer_message_id &&
+        !c.isolation_review_required &&
+        ['pending', 'in_progress'].includes(c.status)
+      )
+      .slice(0, 10)
+      .map(c => {
+        const hasPriorRefund = this.refundReviews.some(
+          r => r.org_id === c.org_id && r.complaint_id === c.id && r.refund && !r.decision
+        );
+        const msgs = this.complaint_messages.filter(
+          m => m.org_id === c.org_id && m.complaint_id === c.id && m.sender_type === 'customer'
+        );
+        const refund = hasPriorRefund || msgs.some(m => refundRe.test(m.message_text || ''));
+        return {
+          org_id: c.org_id,
+          complaint_id: c.id,
+          message_id: c.latest_customer_message_id,
+          customer_message: c.latest_customer_message || c.description,
+          refund,
+          evidence_revision: c.assist_revision || 1,
+        };
+      });
+  }
+
+  async finishLocalAssist({ orgId, complaintId, messageId, customerMessage, note, refund, revision }) {
+    const ticket = this.complaints.find(c => c.id === complaintId && c.org_id === orgId);
+    if (!ticket) return;
+    ticket.ai_assist_pending = false;
+    const idx = this.refundReviews.findIndex(r => r.org_id === orgId && r.complaint_id === complaintId);
+    const record = {
+      org_id: orgId,
+      complaint_id: complaintId,
+      message_id: messageId,
+      customer_message: customerMessage,
+      handoff: note,
+      refund: Boolean(refund),
+      decision: null,
+      decided_by: null,
+      evidence_revision: revision || ticket.assist_revision || 1,
+    };
+    if (idx === -1) this.refundReviews.push(record);
+    else this.refundReviews[idx] = record;
+
+    if (refund && note) {
+      await this.addMessage({
+        org_id: orgId,
+        complaint_id: complaintId,
+        sender_type: 'internal_note',
+        sender_id: 'assistant',
+        sender_name: 'ResolveDesk assistant',
+        message_text: note,
+      });
+    }
+    this.bumpRevision(orgId);
+  }
+
+  async runLocalAutoTurnRpc(name, args) {
+    if (name === 'reserve_auto_turn') {
+      const { p_org, p_ticket, p_message, p_revision, p_action, p_note } = args;
+      const ticket = this.complaints.find(c => c.id === p_ticket && c.org_id === p_org);
+      if (!ticket || ticket.isolation_review_required || !['pending', 'in_progress'].includes(ticket.status)) {
+        return { data: 'skip', error: null };
+      }
+      if (ticket.latest_customer_message_id !== p_message || (p_revision && p_revision !== ticket.assist_revision)) {
+        return { data: 'skip', error: null };
+      }
+      const staffReplied = this.complaint_messages.some(
+        m => m.org_id === p_org && m.complaint_id === p_ticket && m.sender_type === 'agent' && m.sender_id !== 'assistant'
+      );
+      if (ticket.assigned_to || staffReplied) {
+        return { data: 'staff', error: null };
+      }
+
+      ticket.ai_assist_pending = false;
+      const refund = p_action === 'refund_handoff';
+      const idx = this.refundReviews.findIndex(r => r.org_id === p_org && r.complaint_id === p_ticket);
+      const record = {
+        org_id: p_org,
+        complaint_id: p_ticket,
+        message_id: p_message,
+        customer_message: ticket.latest_customer_message || ticket.description,
+        handoff: p_note,
+        refund,
+        decision: null,
+        decided_by: null,
+        evidence_revision: ticket.assist_revision || 1,
+        delivery_state: 'sending',
+      };
+      if (idx === -1) this.refundReviews.push(record);
+      else this.refundReviews[idx] = record;
+
+      if (p_action === 'resolved') {
+        const now = new Date().toISOString();
+        ticket.status = 'resolved';
+        ticket.closed_at = now;
+        ticket.updated_at = now;
+        await this.addMessage({
+          org_id: p_org,
+          complaint_id: p_ticket,
+          sender_type: 'system',
+          sender_id: 'assistant',
+          sender_name: 'System',
+          message_text: 'Marked resolved by ResolveDesk assistant after customer confirmation.',
+        });
+        this.bumpRevision(p_org);
+        return { data: 'done', error: null };
+      }
+
+      if (p_action === 'human_handoff') {
+        const reviewer = this.users
+          .filter(u => u.org_id === p_org && u.is_active && ['owner', 'admin'].includes(u.role))
+          .sort((a, b) => (a.role === 'owner' ? -1 : 1) - (b.role === 'owner' ? -1 : 1))[0];
+        if (reviewer) {
+          ticket.assigned_to = reviewer.id;
+          ticket.status = 'in_progress';
+          ticket.updated_at = new Date().toISOString();
+        }
+      }
+
+      if (p_action === 'human_handoff' || p_action === 'refund_handoff') {
+        await this.addMessage({
+          org_id: p_org,
+          complaint_id: p_ticket,
+          sender_type: 'internal_note',
+          sender_id: 'assistant',
+          sender_name: 'ResolveDesk assistant',
+          message_text: p_note,
+        });
+      }
+
+      this.bumpRevision(p_org);
+      return { data: 'send', error: null };
+    }
+
+    if (name === 'settle_auto_turn') {
+      const { p_org, p_ticket, p_message, p_receipt, p_reply } = args;
+      const review = this.refundReviews.find(
+        r => r.org_id === p_org && r.complaint_id === p_ticket && r.message_id === p_message && r.delivery_state === 'sending'
+      );
+      if (!review) return { error: null };
+      review.delivery_state = p_receipt ? 'delivered' : 'uncertain';
+      await this.addMessage({
+        org_id: p_org,
+        complaint_id: p_ticket,
+        sender_type: p_receipt ? 'agent' : 'internal_note',
+        sender_id: 'assistant',
+        sender_name: 'ResolveDesk assistant',
+        message_text: p_receipt ? p_reply : 'Telegram delivery unconfirmed. Check the chat before replying manually.',
+        telegram_message_id: p_receipt ?? null,
+      });
+      this.bumpRevision(p_org);
+      return { error: null };
+    }
+
+    return { error: new Error(`Unknown local RPC: ${name}`) };
   }
 }
 

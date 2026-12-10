@@ -1,6 +1,7 @@
 import { supabase } from './db/supabase.js';
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import policyRoutes from './routes/policyRoutes.js';
@@ -31,6 +32,7 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import teamRoutes from './routes/teamRoutes.js';
 import subscriptionRoutes from './routes/subscriptionRoutes.js';
 import { telegramWorkerReady, wakeTelegramWorker } from './services/telegramWorker.js';
+import { startTelegramPoller } from './services/telegramPoller.js';
 import workspaceEvents from './routes/workspaceEvents.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import featureFlagsRoutes from './routes/featureFlags.js';
@@ -65,7 +67,7 @@ app.use((req, res, next) => {
 });
 
 app.get('/ready', (req, res) => {
-  const ready = !IS_SUPABASE_CONFIGURED || telegramWorkerReady();
+  const ready = !supabase || telegramWorkerReady();
   res.set('Cache-Control', 'no-store');
   res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
 });
@@ -109,8 +111,8 @@ app.get(['/api', '/api/health'], (req, res) => {
       telegramWebhook: '/telegram/webhook'
     },
     state: {
-      persistence: IS_SUPABASE_CONFIGURED ? 'Supabase' : 'In-memory (seeded from db.json)',
-      authentication: IS_CLERK_CONFIGURED ? 'Clerk' : 'Demo session'
+      persistence: supabase ? 'Supabase' : 'In-memory (seeded from db.json)',
+      authentication: IS_CLERK_CONFIGURED && !LOCAL_DEMO ? 'Clerk' : 'Demo session'
     }
   });
 });
@@ -145,12 +147,15 @@ async function mountFrontend() {
     const importRel = vitePkg.exports?.['.']?.import?.default || vitePkg.exports?.['.']?.import || vitePkg.main || 'dist/node/index.js';
     const viteEntry = pathToFileURL(path.resolve(path.dirname(vitePkgPath), importRel)).href;
     const { createServer: createViteServer } = await import(viteEntry);
-    const { default: viteConfig } = await import(pathToFileURL(path.join(FRONTEND_DIR, 'vite.config.js')).href);
+    const { default: rawViteConfig } = await import(pathToFileURL(path.join(FRONTEND_DIR, 'vite.config.js')).href);
+    const viteConfig = typeof rawViteConfig === 'function'
+      ? await rawViteConfig({ mode: 'development', command: 'serve' })
+      : rawViteConfig;
     const vite = await createViteServer({
       ...viteConfig,
       root: FRONTEND_DIR,
       configFile: false,
-      cacheDir: '/tmp/.vite-resolvedesk',
+      cacheDir: path.join(os.tmpdir(), `.vite-resolvedesk-${typeof process.getuid === 'function' ? process.getuid() : 'dev'}`),
       server: {
         ...(viteConfig?.server || {}),
         middlewareMode: true,
@@ -186,8 +191,8 @@ const server = app.listen(PORT, '0.0.0.0', async () => {
   if (PUBLIC_BASE_URL) {
     console.log(`🌐 Public Webhook URL     : ${PUBLIC_BASE_URL.replace(/\/+$/, '')}/telegram/webhook`);
   }
-  console.log(`⚡ Persistence             : ${IS_SUPABASE_CONFIGURED ? `Supabase (${SUPABASE_URL})` : 'In-memory mock store (db.json)'}`);
-  console.log(`🔐 Authentication          : ${IS_CLERK_CONFIGURED ? 'Clerk' : 'Local demo session'}`);
+  console.log(`⚡ Persistence             : ${supabase ? `Supabase (${SUPABASE_URL})` : 'In-memory mock store (db.json)'}`);
+  console.log(`🔐 Authentication          : ${IS_CLERK_CONFIGURED && !LOCAL_DEMO ? 'Clerk' : 'Local demo session'}`);
   console.log(`=============================================================`);
 });
 
@@ -200,11 +205,14 @@ server.on('listening', () => { stopRefundReviews = startRefundReviews(); });
 server.on('listening', wakeTelegramWorker);
 let stopTriageWorker = () => {};
 server.on('listening', () => { stopTriageWorker = startTriageWorker(); });
+let stopTelegramPoller = () => {};
+server.on('listening', () => { stopTelegramPoller = startTelegramPoller(); });
 server.on('close', () => {
   clearInterval(workerInterval);
   stopIndexer?.();
   stopRefundReviews?.();
   stopTriageWorker();
+  stopTelegramPoller();
 });
 
 server.on('error', (err) => {

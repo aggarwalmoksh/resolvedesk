@@ -2,13 +2,18 @@
   "name": "resolvedesk",
   "version": "2.0.0",
   "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
+    "predev": "node frontend/scripts/copy-pdf-cmaps.mjs",
     "dev": "node server.js",
     "dev:all": "node server.js",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "start": "NODE_ENV=production node server.js",
-    "build": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build && npm --prefix backend ci",
+    "build": "npm --prefix frontend run build",
     "test": "npm --prefix backend test",
     "set-webhook": "npm --prefix backend run set-webhook",
     "get-webhook": "npm --prefix backend run get-webhook",

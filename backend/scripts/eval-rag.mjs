@@ -267,9 +267,34 @@ const FULL_CORPUS_CASES = [
   },
 ];
 
+function percentile(values, p) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+function summarizeRows(rows) {
+  const avg = key => rows.reduce((acc, r) => acc + r[key], 0) / rows.length;
+  const latencies = rows.map(r => r.latencyMs);
+  return {
+    'Recall@1': Number(avg('recallAt1').toFixed(4)),
+    'Recall@3': Number(avg('recallAt3').toFixed(4)),
+    'Recall@5': Number(avg('recallAt5').toFixed(4)),
+    MRR: Number(avg('mrr').toFixed(4)),
+    F1: Number(avg('f1').toFixed(4)),
+    AnswerPrecision: Number(avg('precision').toFixed(4)),
+    AnswerRecall: Number(avg('recall').toFixed(4)),
+    Faithfulness: Number(avg('faithfulness').toFixed(4)),
+    p50LatencyMs: Number(percentile(latencies, 50).toFixed(2)),
+    p95LatencyMs: Number(percentile(latencies, 95).toFixed(2)),
+  };
+}
+
 async function runSuite(name, orgId, cases) {
   const rows = [];
   for (const item of cases) {
+    const t0 = performance.now();
     const rewritten = rewriteQuerySync(item.query);
     const retrieved = await searchPublishedPolicies({
       orgId,
@@ -284,6 +309,7 @@ async function runSuite(name, orgId, cases) {
       question: item.query,
       canViewAnalytics: true,
     });
+    const latencyMs = performance.now() - t0;
 
     const f1Stats = computeTokenF1(response.answer, item.referenceAnswer);
     const faithfulness = computeFaithfulness(
@@ -304,26 +330,17 @@ async function runSuite(name, orgId, cases) {
       precision: f1Stats.precision,
       recall: f1Stats.recall,
       faithfulness,
+      latencyMs,
       answer: response.answer,
       citations: (response.citations || []).map(c => `${c.title} :: ${c.section}`),
       expected: item.expectedSections,
     });
   }
 
-  const avg = key => rows.reduce((acc, r) => acc + r[key], 0) / rows.length;
   return {
     name,
     count: rows.length,
-    summary: {
-      'Recall@1': Number(avg('recallAt1').toFixed(4)),
-      'Recall@3': Number(avg('recallAt3').toFixed(4)),
-      'Recall@5': Number(avg('recallAt5').toFixed(4)),
-      MRR: Number(avg('mrr').toFixed(4)),
-      F1: Number(avg('f1').toFixed(4)),
-      AnswerPrecision: Number(avg('precision').toFixed(4)),
-      AnswerRecall: Number(avg('recall').toFixed(4)),
-      Faithfulness: Number(avg('faithfulness').toFixed(4)),
-    },
+    summary: summarizeRows(rows),
     rows,
   };
 }
@@ -349,8 +366,14 @@ async function main() {
     });
   }
   const fullResult = await runSuite('Full Seeded Corpus (3 policies, 18 sections)', fullOrgId, FULL_CORPUS_CASES);
+  const combinedRows = [...demoResult.rows, ...fullResult.rows];
 
   console.log(JSON.stringify({
+    combined: {
+      name: 'Combined Evaluation (Demo + Full Corpus)',
+      count: combinedRows.length,
+      summary: summarizeRows(combinedRows),
+    },
     suites: [
       { name: demoResult.name, count: demoResult.count, summary: demoResult.summary },
       { name: fullResult.name, count: fullResult.count, summary: fullResult.summary },

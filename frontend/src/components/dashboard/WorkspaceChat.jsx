@@ -8,9 +8,10 @@ import {
   Copy,
   Database,
   FileText,
+  Layers,
+  MessageSquare,
   RotateCcw,
   SendHorizontal,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -40,8 +41,8 @@ const KIND_META = {
   analytics: { label: 'SQL Analytics', Icon: Database },
   count: { label: 'SQL Analytics', Icon: Database },
   policy: { label: 'Policy RAG', Icon: FileText },
-  hybrid: { label: 'SQL + Policy RAG', Icon: Sparkles },
-  help: { label: 'Assistant', Icon: Sparkles },
+  hybrid: { label: 'SQL + Policy RAG', Icon: Layers },
+  help: { label: 'Assistant', Icon: MessageSquare },
 };
 
 function formatAnswerBlocks(rawText) {
@@ -288,9 +289,6 @@ export function WorkspaceChat({ onClose, titleId: externalTitleId }) {
     <section className="rd-chat-shell" aria-labelledby={titleId}>
       <header className="rd-chat-header">
         <div className="rd-chat-title">
-          <span className="rd-chat-emblem" aria-hidden="true">
-            <Sparkles />
-          </span>
           <div>
             <h2 id={titleId}>Ask your workspace</h2>
             <p>Live ticket metrics & published company policies</p>
@@ -348,7 +346,7 @@ export function WorkspaceChat({ onClose, titleId: externalTitleId }) {
 
         {!loadError && enabled === false && (
           <div className="rd-chat-state" role="status">
-            <Sparkles aria-hidden="true" />
+            <MessageSquare aria-hidden="true" />
             <div>
               <strong>Workspace chat is turned off</strong>
               <p>Enable AI workspace chat in your workspace settings to ask questions here.</p>
