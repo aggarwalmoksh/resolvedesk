@@ -27,7 +27,7 @@ router.post('/chat', async (req, res, next) => {
 });
 router.get('/reviews/:id', async (req, res, next) => {
   try {
-    if (!enabled(req, 'ticketAssist')) return res.json({ data: null });
+    if (!(await enabled(req, 'ticketAssist'))) return res.json({ data: null });
     const ticket = await store.getComplaintById(
       req.params.id,
       req.org.id,
@@ -60,7 +60,7 @@ router.get('/reviews/:id', async (req, res, next) => {
 // A receipt reveals only the caller's own previously recorded decision.
 router.get('/reviews/:id/receipts/:messageId', async (req, res, next) => {
   try {
-    if (!enabled(req, 'ticketAssist')) return res.sendStatus(404);
+    if (!(await enabled(req, 'ticketAssist'))) return res.sendStatus(404);
     const { data, error } = await supabase.from('refund_reviews').select('decision')
       .eq('org_id', req.org.id).eq('complaint_id', req.params.id)
       .eq('message_id', req.params.messageId).eq('decided_by', req.user.id).maybeSingle();
@@ -72,7 +72,7 @@ router.get('/reviews/:id/receipts/:messageId', async (req, res, next) => {
 });
 router.post('/reviews/:id', async (req, res, next) => {
   try {
-    if (!enabled(req, 'ticketAssist')) return res.sendStatus(404);
+    if (!(await enabled(req, 'ticketAssist'))) return res.sendStatus(404);
     if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.body?.messageId || '')) return res.sendStatus(400);
     const decision = req.body?.decision;
     const revision = req.body?.evidenceRevision;

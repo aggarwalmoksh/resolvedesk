@@ -105,14 +105,19 @@ export function startRefundReviews() {
   const ids = (process.env.AI_ENABLED_WORKSPACE_IDS || '')
     .split(',')
     .map((x) => x.trim())
-    .filter((id) => isAiFeatureEnabled('ticketAssist', id));
+    .filter(Boolean);
   if (!ids.length || !supabase) return;
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
-      const { data, error } = await supabase.rpc('pending_ticket_assist', { p_orgs: ids });
+      const active = [];
+      for (const id of ids) {
+        if (await isAiFeatureEnabled('ticketAssist', id)) active.push(id);
+      }
+      if (!active.length) return;
+      const { data, error } = await supabase.rpc('pending_ticket_assist', { p_orgs: active });
       if (error) throw error;
       for (const job of data) {
         try {
