@@ -92,12 +92,22 @@ try {
     \\endif
     select not exists (select 1 from resolvedesk_migrations.applied where version='ticket_assist_v1') as policies_pending \\gset
     \\if :policies_pending
-      ${readFileSync(new URL('./migrations/add_ticket_assist.sql', import.meta.url), 'utf8')}
+      select (to_regclass('public.refund_reviews') is not null) as installed \\gset
+      \\if :installed
+        \\echo Adopting previously applied ticket_assist_v1.
+      \\else
+        ${readFileSync(new URL('./migrations/add_ticket_assist.sql', import.meta.url), 'utf8')}
+      \\endif
       insert into resolvedesk_migrations.applied values ('ticket_assist_v1');
     \\endif
     select not exists (select 1 from resolvedesk_migrations.applied where version='ticket_assist_v2') as policies_pending \\gset
     \\if :policies_pending
-      ${readFileSync(new URL('./migrations/revise_ticket_assist.sql', import.meta.url), 'utf8')}
+      select (to_regclass('public.assist_latest_message') is not null) as installed \\gset
+      \\if :installed
+        \\echo Adopting previously applied ticket_assist_v2.
+      \\else
+        ${readFileSync(new URL('./migrations/revise_ticket_assist.sql', import.meta.url), 'utf8')}
+      \\endif
       insert into resolvedesk_migrations.applied values ('ticket_assist_v2');
     \\endif
     select not exists (select 1 from resolvedesk_migrations.applied where version='auto_turns_v1') as policies_pending \\gset
@@ -122,8 +132,31 @@ try {
     \\endif
     select not exists (select 1 from resolvedesk_migrations.applied where version='ai_feature_flags_v1') as policies_pending \\gset
     \\if :policies_pending
-      ${readFileSync(new URL('./migrations/add_ai_feature_flags.sql', import.meta.url), 'utf8')}
+      select (to_regclass('public.ai_feature_flags') is not null) as installed \\gset
+      \\if :installed
+        \\echo Adopting previously applied ai_feature_flags_v1.
+      \\else
+        ${readFileSync(new URL('./migrations/add_ai_feature_flags.sql', import.meta.url), 'utf8')}
+      \\endif
       insert into resolvedesk_migrations.applied values ('ai_feature_flags_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='policy_vector_rag_v1') as policies_pending \\gset
+    \\if :policies_pending
+      select (
+        to_regclass('public.workspace_policy_chunks') is not null
+        and to_regprocedure('public.hybrid_search_workspace_policies(uuid,text,text,extensions.vector,text,integer)') is not null
+      ) as installed \\gset
+      \\if :installed
+        \\echo Adopting previously applied policy_vector_rag_v1.
+      \\else
+        ${readFileSync(new URL('./migrations/add_policy_vector_rag.sql', import.meta.url), 'utf8')}
+      \\endif
+      insert into resolvedesk_migrations.applied values ('policy_vector_rag_v1');
+    \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='parent_child_chunks_v1') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/add_parent_child_chunks_v1.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('parent_child_chunks_v1');
     \\endif
     notify pgrst, 'reload schema';
   `);

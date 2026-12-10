@@ -1,5 +1,3 @@
-import { pipeline } from '@huggingface/transformers';
-
 // Cross-encoder model for reranking
 // Note: ms-marco-MiniLM-L6-v2 requires HF auth; use bge-reranker-base as alternative
 export const RERANKER_MODEL = 'Xenova/bge-reranker-base';
@@ -17,8 +15,16 @@ async function getReranker() {
   if (!rerankerPromise) {
     rerankerPromise = (async () => {
       try {
-        const { pipeline } = await import('@huggingface/transformers');
-        return await pipeline('text-classification', RERANKER_MODEL, { dtype: 'q8' });
+        let pipeline;
+        try {
+          ({ pipeline } = await import('../../local-inference/pipeline.js'));
+        } catch {
+          ({ pipeline } = await import('@huggingface/transformers'));
+        }
+        return await pipeline('text-classification', RERANKER_MODEL, {
+          dtype: 'q8',
+          cache_dir: process.env.HF_MODEL_CACHE || '/tmp/resolvedesk-models',
+        });
       } catch (error) {
         console.warn(`Reranker model ${RERANKER_MODEL} unavailable:`, error.message);
         rerankerAvailable = false;
@@ -35,11 +41,16 @@ async function getReranker() {
   }
 }
 
+function candidateText(candidate) {
+  const body = candidate.child_excerpt || candidate.content || candidate.parent_content || candidate.excerpt || '';
+  return [candidate.title, candidate.section, body].filter(Boolean).join(' — ').slice(0, 1500);
+}
+
 /**
  * Rerank candidate chunks against a query using cross-encoder.
  * Gracefully falls back to original order if model unavailable.
  * @param {string} query - The search query
- * @param {Array} candidates - Array of { content, similarity?, ... } objects to rerank
+ * @param {Array} candidates - Array of candidate chunks to rerank
  * @param {number} topK - Number of top results to return
  * @returns {Array} - Top-K candidates with rerankScore, sorted by score descending
  */
@@ -55,31 +66,28 @@ export async function rerankCandidates(query, candidates, topK = 5) {
     return candidates.slice(0, topK);
   }
 
-  // Prepare query-document pairs for cross-encoder
-  // Format: "query [SEP] document"
-  const pairs = candidates.map(c => `${query} [SEP] ${c.content}`);
-
-  // Process in batches to avoid OOM
-  const scores = [];
+  const scored = [];
   try {
-    for (let i = 0; i < pairs.length; i += RERANKER_BATCH_SIZE) {
-      const batch = pairs.slice(i, i + RERANKER_BATCH_SIZE);
-      const batchScores = await reranker(batch);
-      scores.push(...batchScores);
+    for (const candidate of candidates) {
+      const text = candidateText(candidate);
+      let score;
+      if (reranker.tokenizer && reranker.model) {
+        const inputs = reranker.tokenizer(query, { text_pair: text, truncation: true, max_length: 512 });
+        const { logits } = await reranker.model(inputs);
+        score = logits.data[0];
+      } else {
+        const [out] = await reranker(`${query} [SEP] ${text}`);
+        score = out?.score ?? candidate.similarity ?? 0;
+      }
+      if (!Number.isFinite(score)) throw new Error('Invalid cross-encoder score.');
+      scored.push({ ...candidate, rerankScore: score });
     }
   } catch (error) {
     console.warn('Reranking failed, using hybrid scores:', error.message);
     return candidates.slice(0, topK);
   }
 
-  // Attach scores and sort
-  const scored = candidates.map((c, idx) => ({
-    ...c,
-    rerankScore: scores[idx]?.score ?? c.similarity ?? 0,
-  }));
-
   scored.sort((a, b) => (b.rerankScore ?? 0) - (a.rerankScore ?? 0));
-
   return scored.slice(0, topK);
 }
 
@@ -89,7 +97,7 @@ export async function rerankCandidates(query, candidates, topK = 5) {
 export async function rerankAndScore(query, candidates, topK = 5) {
   const reranked = await rerankCandidates(query, candidates, topK);
   return reranked.map(c => ({
-    content: c.content.slice(0, 100) + '...',
+    content: candidateText(c).slice(0, 100) + '...',
     rerankScore: c.rerankScore,
     originalIndex: c.chunkIndex,
   }));

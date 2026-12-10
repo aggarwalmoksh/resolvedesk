@@ -59,7 +59,6 @@ export function AppShell() {
         {chatOpen && user && <WorkspaceDialog title="Ask your workspace" drawer onClose={closeChat}>
           <WorkspaceChat key={org?.id} onClose={closeChat} />
         </WorkspaceDialog>}
-        {panel === 'bot' && showNewBot && <ConnectBotDialog onClose={() => setPanel(null)} />}
         <ComplaintDetailSheet complaint={selectedComplaint} open={Boolean(selectedComplaint)} onClose={() => setSelectedComplaintId(null)} />
         </>}>
             <Suspense fallback={<WorkspaceSkeleton page={section} />}>

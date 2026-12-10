@@ -39,7 +39,7 @@ test('routine support drafts request customer-visible policy only', async () => 
   assert.match(note, /provide the order number/);
 });
 
-import { chooseAction, autoReplyEnabled } from './src/ai/autoResolution.js';
+import { chooseAction, autoReplyEnabled, isAutoReplyActiveForTurn } from './src/ai/autoResolution.js';
 
 test('a customer-visible refund FAQ can be answered without escalating a refund decision', async () => {
   const result = await chooseAction(job, {
@@ -71,6 +71,22 @@ test('outbound rollout requires both an opt-in and a new customer turn', () => {
     assert.equal(autoReplyEnabled(missing, env), false);
   }
   assert.equal(autoReplyEnabled('2026-12-09T01:00:00Z', {}), false);
+
+  assert.equal(isAutoReplyActiveForTurn({
+    receivedAt: '2026-12-09T01:00:00Z',
+    flags: { auto_reply_enabled: true, auto_reply_from: '2026-12-09T00:00:00Z' },
+    env: {},
+  }), true);
+  assert.equal(isAutoReplyActiveForTurn({
+    receivedAt: '2026-12-08T01:00:00Z',
+    flags: { auto_reply_enabled: true, auto_reply_from: '2026-12-09T00:00:00Z' },
+    env: {},
+  }), false);
+  assert.equal(isAutoReplyActiveForTurn({
+    receivedAt: '2026-12-09T01:00:00Z',
+    flags: { auto_reply_enabled: false, auto_reply_from: '2026-12-09T00:00:00Z' },
+    env,
+  }), false);
 });
 
 import { handleAutoTurn } from './src/ai/autoResolution.js';

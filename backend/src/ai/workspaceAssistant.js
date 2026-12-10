@@ -1,8 +1,8 @@
 import { store } from '../db/supabaseStore.js';
 import { requestAzureJson } from './azureClient.js';
 import { searchPublishedPolicies } from './policies.js';
-import { rewriteQuery, rewriteQuerySync } from './queryRewriter.js';
-import { embedQuery } from './embeddings.js';
+import { rewriteQuerySync } from './queryRewriter.js';
+import { embedQuery, formatPgVector } from './embeddings.js';
 import { supabase } from '../db/supabase.js';
 
 const CATEGORIES = ['all', 'product', 'delivery', 'billing', 'service', 'other'];
@@ -132,8 +132,8 @@ function normalizePlan(rawPlan = {}) {
  * Uses template rewriter + optional Azure LLM for complex queries.
  */
 export async function interpretWorkspaceQuestion(question) {
-  // First pass: template-based rewrite (fast, deterministic)
-  const rewritten = await rewriteQuery(question);
+  // First pass: fast deterministic template rewrite before LLM router/rewriter
+  const rewritten = rewriteQuerySync(question);
 
   // Use rewritten query for routing
   const queryForRouting = rewritten.query;
@@ -270,7 +270,7 @@ async function hybridSearchPolicies(orgId, audience, query, queryEmbedding, embe
     p_org: orgId,
     p_audience: audience,
     p_query: query,
-    p_query_embedding: queryEmbedding,
+    p_query_embedding: queryEmbedding ? formatPgVector(queryEmbedding) : null,
     p_embedding_model: embeddingModel,
     p_limit: limit * 2, // Fetch more for reranking
   });

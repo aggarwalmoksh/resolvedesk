@@ -49,8 +49,16 @@ export function getEmbeddingConfig(env = process.env) {
 async function getLocalEmbedder(modelId) {
   if (!localPipelinePromise) {
     localPipelinePromise = (async () => {
-      const { pipeline } = await import('@huggingface/transformers');
-      return pipeline('feature-extraction', modelId, { dtype: 'q8' });
+      let pipeline;
+      try {
+        ({ pipeline } = await import('../../local-inference/pipeline.js'));
+      } catch {
+        ({ pipeline } = await import('@huggingface/transformers'));
+      }
+      return pipeline('feature-extraction', modelId, {
+        dtype: 'q8',
+        cache_dir: process.env.HF_MODEL_CACHE || '/tmp/resolvedesk-models',
+      });
     })();
   }
   try {

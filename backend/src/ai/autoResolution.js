@@ -9,6 +9,26 @@ export function autoReplyEnabled(receivedAt, env = process.env) {
   return env.AI_AUTO_REPLY_ENABLED === 'true' && Date.parse(receivedAt) >= Date.parse(env.AI_AUTO_REPLY_FROM);
 }
 
+/**
+ * Determine whether autonomous Telegram replies are active for a given organization and message turn.
+ * Prefers persisted ai_feature_flags when present, falling back to environment rollout settings.
+ */
+export function isAutoReplyActiveForTurn({ receivedAt, flags, env = process.env } = {}) {
+  const receivedMs = Date.parse(receivedAt);
+  if (!Number.isFinite(receivedMs)) return false;
+
+  if (flags && typeof flags.auto_reply_enabled === 'boolean') {
+    if (!flags.auto_reply_enabled) return false;
+    if (flags.auto_reply_from) {
+      const fromMs = Date.parse(flags.auto_reply_from);
+      return Number.isFinite(fromMs) && receivedMs >= fromMs;
+    }
+    return env.AI_AUTO_REPLY_FROM ? receivedMs >= Date.parse(env.AI_AUTO_REPLY_FROM) : true;
+  }
+
+  return autoReplyEnabled(receivedAt, env);
+}
+
 const actions = ['reply', 'refund_handoff', 'human_handoff', 'resolved'];
 export async function chooseAction({ orgId, latest, history, refund }, { search = searchPublishedPolicies, infer = requestAzureJson } = {}) {
   const fallback = { action: refund ? 'refund_handoff' : 'human_handoff', refs: [], reply: '' };

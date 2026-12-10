@@ -8,6 +8,7 @@ const featureColumns = {
 
 const cache = new Map();
 const CACHE_TTL = 60_000; // 1 minute
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Check if an AI feature is enabled for a workspace.
@@ -23,10 +24,10 @@ export async function isAiFeatureEnabled(feature, workspaceId, env = process.env
   const column = featureColumns[feature];
   const key = `${workspaceId}:${feature}`;
   const cached = cache.get(key);
-  if (cached && Date.now() - cached.ts < 60_000) return cached.value;
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.value;
 
-  // If supabase not configured, fall back to env vars immediately (no cache)
-  if (!supabase) {
+  // Non-UUID workspace IDs (e.g. unit tests) and unconfigured DB use env fallback immediately.
+  if (!supabase || !UUID_RE.test(String(workspaceId))) {
     return envFallback(feature, workspaceId, env);
   }
 
@@ -42,6 +43,14 @@ export async function isAiFeatureEnabled(feature, workspaceId, env = process.env
       const enabled = data[column] === true;
       cache.set(key, { value: enabled, ts: Date.now() });
       return enabled;
+    }
+
+    if (!error && !data) {
+      const defaultOn = feature === 'chatbot' || feature === 'ticketAssist';
+      if (defaultOn && env[feature === 'chatbot' ? 'AI_CHATBOT_ENABLED' : 'AI_TICKET_ASSIST_ENABLED'] !== 'false') {
+        return true;
+      }
+      return envFallback(feature, workspaceId, env);
     }
 
     // Fallback: env var (for migration period) - NO CACHE (env can vary)
@@ -69,7 +78,18 @@ export async function setAiFeatureFlags(orgId, flags) {
   for (const [key, column] of Object.entries(featureColumns)) {
     if (typeof flags[key] === 'boolean') changes[column] = flags[key];
   }
-  if (Object.hasOwn(flags, 'autoReplyFrom')) changes.auto_reply_from = flags.autoReplyFrom;
+  if (Object.hasOwn(flags, 'autoReplyFrom')) {
+    changes.auto_reply_from = flags.autoReplyFrom;
+  } else if (flags.autoReply === true) {
+    const { data: existing } = await supabase
+      .from('ai_feature_flags')
+      .select('auto_reply_from')
+      .eq('org_id', orgId)
+      .maybeSingle();
+    if (!existing?.auto_reply_from) {
+      changes.auto_reply_from = new Date().toISOString();
+    }
+  }
   // Seed first-time settings with the same defaults owners see before their first edit.
   const { error: insertError } = await supabase.from('ai_feature_flags').upsert({
     org_id: orgId, chatbot_enabled: true, ticket_assist_enabled: true, ...changes,
@@ -82,6 +102,36 @@ export async function setAiFeatureFlags(orgId, flags) {
   ['chatbot', 'ticketAssist', 'autoReply'].forEach(f =>
     cache.delete(`${orgId}:${f}`)
   );
+}
+
+/**
+ * List workspace IDs eligible for background ticket assist polling.
+ * Combines DB-enabled workspaces with AI_ENABLED_WORKSPACE_IDS while honoring DB opt-outs.
+ */
+export async function listTicketAssistOrgIds(env = process.env) {
+  const ids = new Set(
+    (env.AI_ENABLED_WORKSPACE_IDS || '')
+      .split(',')
+      .map(id => id.trim())
+      .filter(id => UUID_RE.test(id))
+  );
+  if (!supabase) return [...ids];
+  try {
+    const { data, error } = await supabase
+      .from('ai_feature_flags')
+      .select('org_id, ticket_assist_enabled');
+    if (error) {
+      if (['42P01', 'PGRST205'].includes(error.code)) return [...ids];
+      throw error;
+    }
+    for (const row of data || []) {
+      if (row.ticket_assist_enabled === true) ids.add(row.org_id);
+      else if (row.ticket_assist_enabled === false) ids.delete(row.org_id);
+    }
+  } catch {
+    // Keep env allowlist if DB query fails transiently.
+  }
+  return [...ids];
 }
 
 /**

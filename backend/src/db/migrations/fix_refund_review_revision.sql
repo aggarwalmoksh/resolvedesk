@@ -9,6 +9,7 @@
 -- to avoid a race where a delayed Telegram message refreshes the same message_id.
 
 -- Expose evidence_revision through current_refund_review
+drop view if exists public.current_refund_review;
 create or replace view public.current_refund_review with (security_invoker=true) as
 select r.org_id, r.complaint_id, r.message_id, r.decision, r.evidence_revision,
        m.message_text as customer_message, n.message_text as handoff
@@ -37,6 +38,7 @@ declare
   note_id uuid;
   v_handoff_id uuid;
   v_evidence_revision bigint;
+  v_decision text;
 begin
   select * into ticket from public.complaints
   where org_id = p_org and id = p_ticket for update;
@@ -44,14 +46,25 @@ begin
      or ticket.isolation_review_required or ticket.status not in ('pending','in_progress')
   then return; end if;
 
-  -- Read handoff_id and evidence_revision in ONE statement with the review lock
-  select handoff_id, evidence_revision
-  into v_handoff_id, v_evidence_revision
+  if not exists(
+    select 1 from public.assist_latest_message m
+    where m.org_id = p_org and m.complaint_id = p_ticket and m.message_id = p_message
+  ) then
+    return;
+  end if;
+
+  -- Lock any existing review row for this message in one statement to serialize refreshes.
+  select handoff_id, evidence_revision, decision
+  into v_handoff_id, v_evidence_revision, v_decision
   from public.refund_reviews
   where org_id = p_org and complaint_id = p_ticket and message_id = p_message
   for update;
-  if not found or v_handoff_id is not null or v_evidence_revision is distinct from p_revision
-  then return; end if;
+  if found and (
+    v_decision is not null
+    or (v_handoff_id is not null and v_evidence_revision is not distinct from p_revision)
+  ) then
+    return;
+  end if;
 
   if p_refund then
     select u.id into reviewer from public.users u

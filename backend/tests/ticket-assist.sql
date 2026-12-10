@@ -119,4 +119,20 @@ begin
   if reserve_auto_turn(org,ticket,latest,'refund_handoff','Refund','[]',job.evidence_revision)<>'send' then raise exception 'Fresh turn lost'; end if;
   if exists(select from pending_ticket_assist(array[org])) then raise exception 'Outbound receipt pending caused replay'; end if;
 end $$;
+
+\ir ../src/db/migrations/fix_refund_review_revision.sql
+do $$
+declare org uuid:=gen_random_uuid(); ticket uuid:=gen_random_uuid(); latest uuid:=gen_random_uuid();
+owner_id uuid:=gen_random_uuid(); job record;
+begin
+  insert into organizations values(org);
+  insert into users values(owner_id,org,'Owner',true,'owner');
+  insert into complaints(id,org_id,status,isolation_review_required) values(ticket,org,'pending',false);
+  insert into complaint_messages(id,org_id,complaint_id,sender_type,sender_id,message_text,telegram_message_id)
+    values(latest,org,ticket,'customer','customer','Please refund me',30);
+  select * into strict job from pending_ticket_assist(array[org]);
+  perform finish_refund_review(org,ticket,latest,'Fresh refund handoff',true,job.evidence_revision);
+  if not exists(select from current_refund_review where complaint_id=ticket and message_id=latest and handoff='Fresh refund handoff' and evidence_revision=job.evidence_revision)
+    then raise exception 'Fresh finish_refund_review failed after revision migration'; end if;
+end $$;
 rollback;

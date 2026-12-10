@@ -2,6 +2,7 @@ import express from 'express';
 import { supabase } from '../db/supabase.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { requireRole } from '../middleware/rbacMiddleware.js';
+import { indexPolicyVersion } from '../ai/policyIndexer.js';
 const router = express.Router();
 router.use(authMiddleware, requireRole(['owner']));
 const table = 'workspace_policy_versions';
@@ -90,6 +91,11 @@ router.post('/', async (req, res, next) => {
       return res
         .status(503)
         .json({ error: 'Could not save this revision. Reload and retry.' });
+    if (status === 'published') {
+      void indexPolicyVersion(data).catch((err) => {
+        console.warn('Policy vector indexing deferred:', err?.message || 'unknown');
+      });
+    }
     res.status(201).json({ data: {
       ...data,
       published_version: status === 'published' ? data.version : current.data?.published_version ?? null,

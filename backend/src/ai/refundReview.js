@@ -1,9 +1,9 @@
-import { autoReplyEnabled, handleAutoTurn } from './autoResolution.js';
+import { handleAutoTurn, isAutoReplyActiveForTurn } from './autoResolution.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 import { searchPublishedPolicies } from './policies.js';
 import { requestAzureJson } from './azureClient.js';
-import { isAiFeatureEnabled } from './featureFlags.js';
+import { getAiFeatureFlags, isAiFeatureEnabled, listTicketAssistOrgIds } from './featureFlags.js';
 
 export async function buildAssistNote({ orgId, refund, history, latest }, { search = searchPublishedPolicies, infer = requestAzureJson } = {}) {
   let note =
@@ -86,8 +86,10 @@ async function prepareReview(job) {
     history.push({ speaker: 'customer', text: latest });
   }
   const turn = messages.find(message => message.id === job.message_id);
+  const flags = await getAiFeatureFlags(job.org_id).catch(() => null);
   // Changed evidence refreshes the private handoff without replaying an outbound turn.
-  if (!job.refresh_handoff && !ticket.assigned_to && autoReplyEnabled(turn?.telegram_received_at) &&
+  if (!job.refresh_handoff && !ticket.assigned_to &&
+      isAutoReplyActiveForTurn({ receivedAt: turn?.telegram_received_at, flags }) &&
       await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) return;
   const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {
@@ -98,22 +100,19 @@ async function prepareReview(job) {
     p_refund: job.refund,
     p_revision: job.evidence_revision,
   });
-  if (error) throw new Error('Could not persist refund review.');
+  if (error) throw new Error(`Could not persist refund review: ${error.message || error.code || 'unknown error'}`);
 }
 
 export function startRefundReviews() {
-  const ids = (process.env.AI_ENABLED_WORKSPACE_IDS || '')
-    .split(',')
-    .map((x) => x.trim())
-    .filter(Boolean);
-  if (!ids.length || !supabase) return;
+  if (!supabase) return;
   let busy = false;
   const timer = setInterval(async () => {
     if (busy) return;
     busy = true;
     try {
+      const candidateIds = await listTicketAssistOrgIds();
       const active = [];
-      for (const id of ids) {
+      for (const id of candidateIds) {
         if (await isAiFeatureEnabled('ticketAssist', id)) active.push(id);
       }
       if (!active.length) return;
@@ -122,12 +121,12 @@ export function startRefundReviews() {
       for (const job of data) {
         try {
           await prepareReview(job);
-        } catch {
-          console.warn('Refund review deferred.');
+        } catch (err) {
+          console.warn('Refund review deferred:', err?.message || err?.code || 'unknown');
         }
       }
-    } catch {
-      console.warn('Refund review queue unavailable.');
+    } catch (err) {
+      console.warn('Refund review queue unavailable:', err?.message || err?.code || 'unknown');
     } finally {
       busy = false;
     }
