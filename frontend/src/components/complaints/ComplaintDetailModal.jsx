@@ -230,6 +230,12 @@ function Conversation({ complaint, onClose }) {
                 <span>{CATEGORY_LABEL[complaint.category] || 'Other'}</span>
                 <span aria-hidden="true">·</span>
                 <span>{STATUS_LABEL[status] || status}</span>
+                {complaint.ai_handling && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="rd-badge">AI handling</span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -578,6 +584,11 @@ function Conversation({ complaint, onClose }) {
           )}
 
           {tab === 'conversation' && can('can_reply') && (
+            complaint.ai_handling ? (
+              <div className="rd-notice" role="status">
+                AI is currently handling this ticket. You can view the conversation and reply once AI hands it off to a human.
+              </div>
+            ) : (
             <form className="rd-ticket-composer" onSubmit={sendReply}>
               <div className="rd-ticket-input-wrap">
                 <textarea
@@ -616,6 +627,7 @@ function Conversation({ complaint, onClose }) {
                 />
               </div>
             </form>
+            )
           )}
 
           {tab === 'notes' && (

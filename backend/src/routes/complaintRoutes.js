@@ -2,7 +2,31 @@ import express from 'express';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { complaintAssigneeScope, requirePermission } from '../middleware/rbacMiddleware.js';
 import { store } from '../db/store.js';
+import { supabase } from '../db/supabase.js';
+import { getAiFeatureFlags } from '../ai/featureFlags.js';
 import { replyToComplaint } from '../services/complaintService.js';
+
+async function isWorkspaceAiAutoHandling(orgId) {
+  try {
+    const flags = await getAiFeatureFlags(orgId);
+    if (!flags?.ticket_assist_enabled || !flags?.auto_reply_enabled) return false;
+    if (!supabase) return false;
+    const { data } = await supabase
+      .from('workspace_policy_heads')
+      .select('policy_id')
+      .eq('org_id', orgId)
+      .not('published_version', 'is', null)
+      .eq('published_audience', 'customer')
+      .limit(1);
+    return Boolean(data?.length);
+  } catch {
+    return false;
+  }
+}
+
+function isAiHandlingComplaint(complaint, aiActive) {
+  return Boolean(aiActive && complaint?.status === 'pending' && !complaint?.assigned_to);
+}
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -27,6 +51,8 @@ router.get('/', async (req, res, next) => {
       search
     });
 
+    const aiActive = await isWorkspaceAiAutoHandling(req.org.id);
+
     // Enrich complaints with customer and assignee names
     const enriched = await Promise.all(complaints.map(async c => {
       const customer = c.customers || await store.getCustomerById(c.customer_id, req.org.id);
@@ -37,6 +63,7 @@ router.get('/', async (req, res, next) => {
       const { customers, bots, assignee: joinedAssignee, ...fields } = c;
       return {
         ...fields,
+        ai_handling: isAiHandlingComplaint(c, aiActive),
         customer: customer ? {
           id: customer.id,
           name: [customer.first_name, customer.last_name].filter(Boolean).join(' ') || customer.username || 'Customer',
@@ -76,16 +103,20 @@ router.get('/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Complaint not found' });
     }
 
-    const customer = complaint.customers || await store.getCustomerById(complaint.customer_id, req.org.id);
-    const assignee = complaint.assignee || (complaint.assigned_to ? await store.getUserById(complaint.assigned_to, req.org.id) : null);
-    const bot = complaint.bots || await store.getBotById(complaint.bot_id, req.org.id);
-    const messages = await store.getMessagesByComplaint(complaint.id, req.org.id);
+    const [customer, assignee, bot, messages, aiActive] = await Promise.all([
+      complaint.customers || store.getCustomerById(complaint.customer_id, req.org.id),
+      complaint.assignee || (complaint.assigned_to ? store.getUserById(complaint.assigned_to, req.org.id) : null),
+      complaint.bots || store.getBotById(complaint.bot_id, req.org.id),
+      store.getMessagesByComplaint(complaint.id, req.org.id),
+      isWorkspaceAiAutoHandling(req.org.id),
+    ]);
 
     const { customers, bots, assignee: joinedAssignee, ...fields } = complaint;
     res.json({
       status: 'success',
       data: {
         ...fields,
+        ai_handling: isAiHandlingComplaint(complaint, aiActive),
         customer: customer ? {
           id: customer.id,
           name: [customer.first_name, customer.last_name].filter(Boolean).join(' ') || customer.username || 'Customer',
@@ -290,6 +321,18 @@ router.post('/:id/reply', requirePermission('can_reply'), async (req, res) => {
     const { text } = req.body;
     if (!text || !text.trim()) {
       return res.status(400).json({ error: 'Reply text cannot be empty' });
+    }
+
+    const existing = await store.getComplaintById(req.params.id, req.org.id, complaintAssigneeScope(req.user));
+    if (!existing) {
+      return res.status(404).json({ error: 'Complaint not found' });
+    }
+    const aiActive = await isWorkspaceAiAutoHandling(req.org.id);
+    if (isAiHandlingComplaint(existing, aiActive)) {
+      return res.status(409).json({
+        status: 'error',
+        error: 'AI is currently handling this ticket. You can view the conversation and reply once AI hands it off to a human.',
+      });
     }
 
     const message = await replyToComplaint({
