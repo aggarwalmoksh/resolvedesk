@@ -85,20 +85,49 @@ export async function setAiFeatureFlags(orgId, flags) {
 
 /**
  * Get all feature flags for an organization.
+ * Returns defaults if table doesn't exist (e.g., migration not run).
  */
 export async function getAiFeatureFlags(orgId) {
-  const { data, error } = await supabase
-    .from('ai_feature_flags')
-    .select('chatbot_enabled, ticket_assist_enabled, auto_reply_enabled, auto_reply_from')
-    .eq('org_id', orgId)
-    .maybeSingle();
-  if (error) throw error;
-  return data ?? {
-    chatbot_enabled: false,
-    ticket_assist_enabled: false,
-    auto_reply_enabled: false,
-    auto_reply_from: null,
-  };
+  if (!supabase) {
+    return {
+      chatbot_enabled: false,
+      ticket_assist_enabled: false,
+      auto_reply_enabled: false,
+      auto_reply_from: null,
+    };
+  }
+  try {
+    const { data, error } = await supabase
+      .from('ai_feature_flags')
+      .select('chatbot_enabled, ticket_assist_enabled, auto_reply_enabled, auto_reply_from')
+      .eq('org_id', orgId)
+      .maybeSingle();
+    if (error) {
+      // Table might not exist yet (migration not run) - return defaults
+      if (error.code === '42P01') { // undefined_table
+        return {
+          chatbot_enabled: false,
+          ticket_assist_enabled: false,
+          auto_reply_enabled: false,
+          auto_reply_from: null,
+        };
+      }
+      throw error;
+    }
+    return data ?? {
+      chatbot_enabled: false,
+      ticket_assist_enabled: false,
+      auto_reply_enabled: false,
+      auto_reply_from: null,
+    };
+  } catch {
+    return {
+      chatbot_enabled: false,
+      ticket_assist_enabled: false,
+      auto_reply_enabled: false,
+      auto_reply_from: null,
+    };
+  }
 }
 
 /**
