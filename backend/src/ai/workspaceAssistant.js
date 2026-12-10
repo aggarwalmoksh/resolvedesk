@@ -354,7 +354,7 @@ async function runPolicyRag(orgId, rawQuestion, rephrasedQuery, { hybridMode = f
             hybridMode
               ? 'Live ticket counts/analytics are already answered separately—focus strictly on answering the policy/SOP part of the question.'
               : null,
-            'If the excerpts answer the question fully or partially, set `grounded` to true, give a clear direct answer (noting any detail not specified if partial), and cite the used indexes.',
+            'If the excerpts answer the question fully or partially, set `grounded` to true, give a short, direct, to-the-point answer (1–3 concise sentences or brief bullet points with exact numbers/timelines, no filler or repetition), and cite the used indexes.',
             'Only set `grounded` to false and `sources` to [] if none of the excerpts contain relevant information.',
           ].filter(Boolean).join(' '),
         },

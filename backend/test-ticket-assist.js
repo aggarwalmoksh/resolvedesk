@@ -54,6 +54,15 @@ test('a customer-visible refund FAQ can be answered without escalating a refund 
   assert.deepEqual(result.refs, [{ policyId: 'policy', version: 3 }]);
 });
 
+test('a refund request missing required details can ask for them before handing off', async () => {
+  const result = await chooseAction({ ...job, latest: 'My item arrived damaged, I want a refund' }, {
+    search: async () => [{ ...policy, policyId: 'policy' }],
+    infer: async () => ({ action: 'reply', reply: 'Please share your order number and photos of the damaged item and shipping label.', sources: [0] }),
+  });
+  assert.equal(result.action, 'reply');
+  assert.match(result.reply, /order number/i);
+});
+
 test('unsupported answers and out-of-range citations never become outbound drafts', async () => {
   const result = await chooseAction(job, {
     search: async () => [], infer: async () => ({ action: 'reply', reply: 'Refund sent.', sources: [1] }),
