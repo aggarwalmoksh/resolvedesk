@@ -87,10 +87,14 @@ async function prepareReview(job) {
   }
   const turn = messages.find(message => message.id === job.message_id);
   const flags = await getAiFeatureFlags(job.org_id).catch(() => null);
+  console.info('[AI] Working on ticket', job.complaint_id, 'org', job.org_id, 'refund=' + Boolean(job.refund));
   // Changed evidence refreshes the private handoff without replaying an outbound turn.
   if (!job.refresh_handoff && !ticket.assigned_to &&
       isAutoReplyActiveForTurn({ receivedAt: turn?.telegram_received_at, flags }) &&
-      await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) return;
+      await handleAutoTurn(job, ticket, history, latest, buildAssistNote)) {
+    console.info('[AI] Auto-turn completed for ticket', job.complaint_id);
+    return;
+  }
   const note = await buildAssistNote({ orgId: job.org_id, refund: job.refund, history, latest });
   const { error } = await supabase.rpc('finish_refund_review', {
     p_org: job.org_id,
@@ -101,15 +105,22 @@ async function prepareReview(job) {
     p_revision: job.evidence_revision,
   });
   if (error) throw new Error(`Could not persist refund review: ${error.message || error.code || 'unknown error'}`);
+  console.info('[AI] Assist note saved for ticket', job.complaint_id);
 }
 
-export function startRefundReviews() {
+let refundReviewBusy = false;
+let refundReviewPendingWake = false;
+
+async function runRefundReviewsTick() {
   if (!supabase) return;
-  let busy = false;
-  const timer = setInterval(async () => {
-    if (busy) return;
-    busy = true;
-    try {
+  if (refundReviewBusy) {
+    refundReviewPendingWake = true;
+    return;
+  }
+  refundReviewBusy = true;
+  try {
+    do {
+      refundReviewPendingWake = false;
       const candidateIds = await listTicketAssistOrgIds();
       const active = [];
       for (const id of candidateIds) {
@@ -125,11 +136,24 @@ export function startRefundReviews() {
           console.warn('Refund review deferred:', err?.message || err?.code || 'unknown');
         }
       }
-    } catch (err) {
-      console.warn('Refund review queue unavailable:', err?.message || err?.code || 'unknown');
-    } finally {
-      busy = false;
-    }
+    } while (refundReviewPendingWake);
+  } catch (err) {
+    console.warn('Refund review queue unavailable:', err?.message || err?.code || 'unknown');
+  } finally {
+    refundReviewBusy = false;
+  }
+}
+
+export function wakeRefundReviews() {
+  setImmediate(() => {
+    void runRefundReviewsTick();
+  });
+}
+
+export function startRefundReviews() {
+  if (!supabase) return;
+  const timer = setInterval(() => {
+    void runRefundReviewsTick();
   }, 10000);
   timer.unref();
   return () => clearInterval(timer);

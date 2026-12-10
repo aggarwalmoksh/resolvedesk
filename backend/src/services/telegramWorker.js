@@ -1,6 +1,7 @@
 import { store } from '../db/store.js';
 import { fingerprintToken, readBotToken } from './botSecrets.js';
 import { sendTelegramReply } from './telegramService.js';
+import { wakeRefundReviews } from '../ai/refundReview.js';
 
 const retryMs = 30_000;
 let running = false;
@@ -36,6 +37,7 @@ export function wakeTelegramWorker() {
         if (!result) break;
         if (result.dead_letter) console.error('Telegram update exhausted retries.', result.update_id);
         if (result.ticket_number) void acknowledge(result);
+        wakeRefundReviews();
       }
     } catch (error) {
       lastSuccessfulCall = 0;
