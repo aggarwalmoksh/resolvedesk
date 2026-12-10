@@ -17,6 +17,7 @@ import {
   CORS_ORIGINS,
   CLERK_SECRET_KEY,
   CLERK_PUBLISHABLE_KEY,
+  LOCAL_DEMO,
   IS_CLERK_CONFIGURED,
   IS_SUPABASE_CONFIGURED,
 } from './config.js';
@@ -37,6 +38,10 @@ import featureFlagsRoutes from './routes/featureFlags.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
 const FRONTEND_DIST = path.join(FRONTEND_DIR, 'dist');
+
+if (!LOCAL_DEMO && (!IS_CLERK_CONFIGURED || !supabase)) {
+  throw new Error('Configure Clerk and Supabase before starting ResolveDesk.');
+}
 
 const app = express();
 
