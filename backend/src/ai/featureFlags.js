@@ -85,14 +85,15 @@ export async function setAiFeatureFlags(orgId, flags) {
 
 /**
  * Get all feature flags for an organization.
+ * DEFAULTS TO ENABLED for chatbot & ticketAssist (opt-out model).
  * Returns defaults if table doesn't exist (e.g., migration not run).
  */
 export async function getAiFeatureFlags(orgId) {
   if (!supabase) {
     return {
-      chatbot_enabled: false,
-      ticket_assist_enabled: false,
-      auto_reply_enabled: false,
+      chatbot_enabled: true,      // DEFAULT ON
+      ticket_assist_enabled: true, // DEFAULT ON
+      auto_reply_enabled: false,   // DEFAULT OFF (opt-in)
       auto_reply_from: null,
     };
   }
@@ -106,24 +107,25 @@ export async function getAiFeatureFlags(orgId) {
       // Table might not exist yet (migration not run) - return defaults
       if (error.code === '42P01') { // undefined_table
         return {
-          chatbot_enabled: false,
-          ticket_assist_enabled: false,
+          chatbot_enabled: true,      // DEFAULT ON
+          ticket_assist_enabled: true, // DEFAULT ON
           auto_reply_enabled: false,
           auto_reply_from: null,
         };
       }
       throw error;
     }
+    // DEFAULT ON if no row exists (new org)
     return data ?? {
-      chatbot_enabled: false,
-      ticket_assist_enabled: false,
-      auto_reply_enabled: false,
+      chatbot_enabled: true,      // DEFAULT ON
+      ticket_assist_enabled: true, // DEFAULT ON
+      auto_reply_enabled: false,   // DEFAULT OFF (opt-in)
       auto_reply_from: null,
     };
   } catch {
     return {
-      chatbot_enabled: false,
-      ticket_assist_enabled: false,
+      chatbot_enabled: true,      // DEFAULT ON
+      ticket_assist_enabled: true, // DEFAULT ON
       auto_reply_enabled: false,
       auto_reply_from: null,
     };
