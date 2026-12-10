@@ -3,7 +3,7 @@ import { clerkClient } from '@clerk/express';
 import { authMiddleware, sanitizeUser } from '../middleware/authMiddleware.js';
 import { requirePermission, requireRole } from '../middleware/rbacMiddleware.js';
 import { store, DEFAULT_PERMISSIONS } from '../db/store.js';
-import { FRONTEND_URL } from '../config.js';
+import { FRONTEND_URL, IS_CLERK_CONFIGURED, PORT } from '../config.js';
 import { canEditMemberPermissions, isMemberPermissionPatch } from '../../../shared/memberPermissions.js';
 
 const router = express.Router();
@@ -51,8 +51,11 @@ router.post('/invite', requirePermission('can_manage_team'), async (req, res, ne
     }
 
     const invitation = pending || await store.createInvitation({ org_id: req.org.id, email, role, permissions });
-    const redirectUrl = new URL('/app/sign-up', FRONTEND_URL || 'http://localhost:5173');
+    const redirectUrl = new URL('/app/sign-up', FRONTEND_URL || `http://localhost:${PORT}`);
     redirectUrl.searchParams.set('invite', invitation.invite_code);
+    if (!IS_CLERK_CONFIGURED) {
+      return res.status(pending ? 200 : 201).json({ status: 'success', data: { invitation, email_sent: false } });
+    }
     try {
       const sent = await clerkClient.invitations.createInvitation({
         emailAddress: email,
@@ -76,7 +79,7 @@ router.delete('/invitations/:id', requireRole(['admin']), async (req, res, next)
     const invitation = await store.transitionInvitation(req.params.id, req.org.id, 'pending', { status: 'revoked' });
     if (!invitation) return res.status(404).json({ error: 'Pending invitation not found.' });
 
-    if (invitation.clerk_invitation_id) {
+    if (IS_CLERK_CONFIGURED && invitation.clerk_invitation_id) {
       try {
         await clerkClient.invitations.revokeInvitation(invitation.clerk_invitation_id);
       } catch (error) {
@@ -126,8 +129,8 @@ router.delete('/members/:id', async (req, res, next) => {
       return res.status(403).json({ error: 'The organization owner cannot be removed.' });
     }
 
-    // 1. Strictly delete from Clerk
-    if (member.clerk_user_id) {
+    // 1. Strictly delete from Clerk (when configured)
+    if (IS_CLERK_CONFIGURED && member.clerk_user_id) {
       try {
         await clerkClient.users.deleteUser(member.clerk_user_id);
         console.log(`✅ [Clerk] Successfully deleted user ${member.clerk_user_id} (${member.email || member.name})`);

@@ -1,11 +1,14 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
 
 function encryptionKey() {
   const key = process.env.BOT_TOKEN_ENCRYPTION_KEY;
-  if (!/^[a-f0-9]{64}$/i.test(key || '')) {
-    throw new Error('BOT_TOKEN_ENCRYPTION_KEY must contain 64 hexadecimal characters.');
+  if (/^[a-f0-9]{64}$/i.test(key || '')) {
+    return Buffer.from(key, 'hex');
   }
-  return Buffer.from(key, 'hex');
+  if (!key && !process.env.SUPABASE_URL) {
+    return createHash('sha256').update('resolvedesk-local-dev-bot-key').digest();
+  }
+  throw new Error('BOT_TOKEN_ENCRYPTION_KEY must contain 64 hexadecimal characters.');
 }
 
 export function fingerprintToken(token) {

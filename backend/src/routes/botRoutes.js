@@ -6,7 +6,7 @@ import { requirePermission } from '../middleware/rbacMiddleware.js';
 import { checkBotQuota } from '../middleware/quotaMiddleware.js';
 import { store } from '../db/store.js';
 import { verifyBotToken, registerBotWebhook, deleteBotWebhook } from '../services/telegramService.js';
-import { PUBLIC_BASE_URL } from '../config.js';
+import { PORT, PUBLIC_BASE_URL } from '../config.js';
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -66,7 +66,7 @@ router.post('/', requirePermission('can_manage_bots'), checkBotQuota, async (req
     // 2. Generate unique secret token and webhook URL
     const secretToken = crypto.randomBytes(24).toString('hex');
     const tempBotId = crypto.randomUUID();
-    const baseUrl = (PUBLIC_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
+    const baseUrl = (PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
     const webhookUrl = `${baseUrl}/telegram/webhook/${tempBotId}`;
 
     // 4. Save to store
@@ -137,7 +137,7 @@ router.post('/:id/sync', requirePermission('can_manage_bots'), async (req, res) 
       return res.status(404).json({ error: 'Bot not found in your organization' });
     }
 
-    const baseUrl = (PUBLIC_BASE_URL || 'http://localhost:4000').replace(/\/+$/, '');
+    const baseUrl = (PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
     const webhookUrl = `${baseUrl}/telegram/webhook/${bot.id}`;
 
     await registerBotWebhook(readBotToken(bot), webhookUrl, bot.secret_token);

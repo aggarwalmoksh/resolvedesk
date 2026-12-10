@@ -1,4 +1,5 @@
 import { supabase } from '../db/supabase.js';
+import { store } from '../db/store.js';
 
 const featureColumns = {
   chatbot: 'chatbot_enabled',
@@ -26,8 +27,15 @@ export async function isAiFeatureEnabled(feature, workspaceId, env = process.env
   const cached = cache.get(key);
   if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.value;
 
-  // Non-UUID workspace IDs (e.g. unit tests) and unconfigured DB use env fallback immediately.
-  if (!supabase || !UUID_RE.test(String(workspaceId))) {
+  // Unconfigured DB uses in-memory feature flags or env fallback for tests.
+  if (!supabase) {
+    if (!UUID_RE.test(String(workspaceId))) {
+      return envFallback(feature, workspaceId, env);
+    }
+    const flags = await store.getAiFeatureFlags(workspaceId);
+    return flags?.[column] !== false;
+  }
+  if (!UUID_RE.test(String(workspaceId))) {
     return envFallback(feature, workspaceId, env);
   }
 
@@ -76,6 +84,13 @@ function envFallback(feature, workspaceId, env) {
  * Invalidates cache immediately.
  */
 export async function setAiFeatureFlags(orgId, flags) {
+  if (!supabase) {
+    await store.setAiFeatureFlags(orgId, flags);
+    ['chatbot', 'ticketAssist', 'autoReply'].forEach(f =>
+      cache.delete(`${orgId}:${f}`)
+    );
+    return;
+  }
   const changes = { updated_at: new Date().toISOString() };
   for (const [key, column] of Object.entries(featureColumns)) {
     if (typeof flags[key] === 'boolean') changes[column] = flags[key];
@@ -156,7 +171,7 @@ export async function getAiFeatureFlags(orgId) {
     auto_reply_enabled: true,
     auto_reply_from: null,
   };
-  if (!supabase) throw new Error('Workspace feature settings are unavailable.');
+  if (!supabase) return store.getAiFeatureFlags(orgId);
   const { data, error } = await supabase
     .from('ai_feature_flags')
     .select('chatbot_enabled, ticket_assist_enabled, auto_reply_enabled, auto_reply_from')

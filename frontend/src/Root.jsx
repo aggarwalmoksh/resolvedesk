@@ -3,7 +3,8 @@ import { SignIn, SignUp } from '@clerk/react';
 import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ClerkProvider } from '@clerk/react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, HAS_CLERK_KEY } from './context/AuthContext';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { ThemeProvider } from './context/ThemeContext';
 import { DataProvider } from './context/DataContext';
 import { ToastProvider } from './ui/SileoToast';
@@ -116,6 +117,19 @@ function AuthenticatedLayout() {
     userProfile: { elements: { headerTitle: { color: '#eaf4ed' }, pageScrollBox: { minWidth: 0 } } },
   };
 
+  const appTree = (
+    <AuthProvider>
+      <DataProvider>
+        <ScrollToTop />
+        <AppShell />
+      </DataProvider>
+    </AuthProvider>
+  );
+
+  if (!HAS_CLERK_KEY) {
+    return appTree;
+  }
+
   return (
     <ClerkProvider
       publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY}
@@ -125,12 +139,7 @@ function AuthenticatedLayout() {
       signInFallbackRedirectUrl="/app"
       signUpFallbackRedirectUrl="/app"
     >
-      <AuthProvider>
-        <DataProvider>
-          <ScrollToTop />
-          <AppShell />
-        </DataProvider>
-      </AuthProvider>
+      {appTree}
     </ClerkProvider>
   );
 }
@@ -156,8 +165,8 @@ export default function Root() {
                 <Route index element={
                   <DashboardView />
                 } />
-                <Route path="sign-in/*" element={<SignIn routing="path" />} />
-                <Route path="sign-up/*" element={<SignUp routing="path" />} />
+                <Route path="sign-in/*" element={HAS_CLERK_KEY ? <SignIn routing="path" /> : <AuthScreen />} />
+                <Route path="sign-up/*" element={HAS_CLERK_KEY ? <SignUp routing="path" /> : <AuthScreen />} />
                 <Route path="insights" element={<DashboardView />} />
                 <Route path="dashboard" element={<DashboardView />} />
                 <Route path="inbox" element={

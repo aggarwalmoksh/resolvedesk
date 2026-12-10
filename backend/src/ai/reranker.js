@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+
 // Cross-encoder model for reranking
 // Note: ms-marco-MiniLM-L6-v2 requires HF auth; use bge-reranker-base as alternative
 export const RERANKER_MODEL = 'Xenova/bge-reranker-base';
@@ -6,12 +8,32 @@ export const RERANKER_BATCH_SIZE = 8;
 let rerankerPromise = null;
 let rerankerAvailable = true;
 
+function isLocalRerankerInstalled() {
+  const candidateBases = [
+    new URL('../../local-inference/package.json', import.meta.url),
+    import.meta.url,
+  ];
+  for (const base of candidateBases) {
+    try {
+      createRequire(base).resolve('@huggingface/transformers');
+      return true;
+    } catch {
+      // Try next resolution root.
+    }
+  }
+  return false;
+}
+
 /**
  * Get or initialize the cross-encoder reranker pipeline.
  * Uses singleton pattern to load model once.
  */
 async function getReranker() {
   if (!rerankerAvailable) return null;
+  if (!isLocalRerankerInstalled()) {
+    rerankerAvailable = false;
+    return null;
+  }
   if (!rerankerPromise) {
     rerankerPromise = (async () => {
       try {
@@ -34,7 +56,7 @@ async function getReranker() {
   }
   try {
     return await rerankerPromise;
-  } catch (error) {
+  } catch {
     rerankerPromise = null;
     rerankerAvailable = false;
     return null;

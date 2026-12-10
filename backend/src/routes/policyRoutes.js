@@ -1,5 +1,6 @@
 import express from 'express';
 import { supabase } from '../db/supabase.js';
+import { store } from '../db/store.js';
 import { authMiddleware } from '../middleware/authMiddleware.js';
 import { requireRole } from '../middleware/rbacMiddleware.js';
 import { indexPolicyVersion } from '../ai/policyIndexer.js';
@@ -9,6 +10,10 @@ const table = 'workspace_policy_versions';
 
 router.get('/', async (req, res, next) => {
   try {
+    if (!supabase) {
+      const data = await store.listPolicies(req.org.id);
+      return res.json({ data });
+    }
     const latest = new Map();
     let after;
     while (true) {
@@ -51,6 +56,22 @@ router.post('/', async (req, res, next) => {
       return res
         .status(400)
         .json({ error: 'Check the policy title, text, audience and version.' });
+
+    if (!supabase) {
+      const current = await store.getLatestPolicy(req.org.id, policy_id);
+      if ((current?.version ?? 0) !== version) {
+        if (current?.version === version + 1 && current.title === title.trim() &&
+            current.body === body.trim() && current.audience === audience && current.status === status) {
+          return res.json({ data: current });
+        }
+        return res.status(409).json({ error: 'A newer revision was saved.', current });
+      }
+      const saved = await store.savePolicy({
+        org_id: req.org.id, policy_id, version, title, body, audience, status,
+      });
+      return res.status(201).json({ data: saved });
+    }
+
     const readLatest = () => supabase
       .from('workspace_policy_heads')
       .select('*')

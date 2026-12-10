@@ -1,11 +1,8 @@
 const getApiBase = () => {
   if (import.meta.env.DEV) return '/api';
-  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
-    const configured = import.meta.env.VITE_API_URL;
-    if (configured && configured.startsWith('https://')) return configured;
-    return 'https://resolvedesk-backend-nlt0.onrender.com/api';
-  }
-  return import.meta.env.VITE_API_URL || 'https://resolvedesk-backend-nlt0.onrender.com/api';
+  const configured = import.meta.env.VITE_API_URL;
+  if (configured) return configured;
+  return '/api';
 };
 
 const API_BASE = getApiBase();

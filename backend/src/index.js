@@ -1,4 +1,8 @@
 import { supabase } from './db/supabase.js';
+import path from 'node:path';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import policyRoutes from './routes/policyRoutes.js';
 import ticketAssist from './routes/ticketAssist.js';
 import { startPolicyIndexer } from './ai/policyRetrieval.js';
@@ -12,7 +16,9 @@ import {
   SUPABASE_URL,
   CORS_ORIGINS,
   CLERK_SECRET_KEY,
-  CLERK_PUBLISHABLE_KEY
+  CLERK_PUBLISHABLE_KEY,
+  IS_CLERK_CONFIGURED,
+  IS_SUPABASE_CONFIGURED,
 } from './config.js';
 
 // Route imports
@@ -27,6 +33,10 @@ import { telegramWorkerReady, wakeTelegramWorker } from './services/telegramWork
 import workspaceEvents from './routes/workspaceEvents.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import featureFlagsRoutes from './routes/featureFlags.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
+const FRONTEND_DIST = path.join(FRONTEND_DIR, 'dist');
 
 const app = express();
 
@@ -50,7 +60,7 @@ app.use((req, res, next) => {
 });
 
 app.get('/ready', (req, res) => {
-  const ready = telegramWorkerReady();
+  const ready = !IS_SUPABASE_CONFIGURED || telegramWorkerReady();
   res.set('Cache-Control', 'no-store');
   res.status(ready ? 200 : 503).json({ status: ready ? 'ready' : 'not_ready' });
 });
@@ -58,6 +68,7 @@ app.get('/ready', (req, res) => {
 // Policy rollouts have their own readiness check so existing workers can keep serving.
 app.get('/ready/policies', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
+  if (!supabase) return res.json({ status: 'ready', mode: 'memory' });
   try {
     const [heads, search] = await Promise.all([
       supabase.from('workspace_policy_heads').select('published_version,published_audience').limit(0),
@@ -70,13 +81,15 @@ app.get('/ready/policies', async (_req, res) => {
   res.status(503).json({ status: 'not_ready' });
 });
 
-app.use(clerkMiddleware({
-  secretKey: CLERK_SECRET_KEY,
-  publishableKey: CLERK_PUBLISHABLE_KEY
-}));
+if (IS_CLERK_CONFIGURED) {
+  app.use(clerkMiddleware({
+    secretKey: CLERK_SECRET_KEY,
+    publishableKey: CLERK_PUBLISHABLE_KEY
+  }));
+}
 
 // Health check & API Discovery endpoint
-app.get('/', (req, res) => {
+app.get(['/api', '/api/health'], (req, res) => {
   res.json({
     status: 'ok',
     service: 'ResolveDesk SaaS Backend API',
@@ -90,7 +103,10 @@ app.get('/', (req, res) => {
       subscription: '/api/subscription (plans, upgrade)',
       telegramWebhook: '/telegram/webhook'
     },
-    state: { persistence: 'Supabase only', authentication: 'Clerk' }
+    state: {
+      persistence: IS_SUPABASE_CONFIGURED ? 'Supabase' : 'In-memory (seeded from db.json)',
+      authentication: IS_CLERK_CONFIGURED ? 'Clerk' : 'Demo session'
+    }
   });
 });
 
@@ -110,10 +126,43 @@ app.use('/api/features', featureFlagsRoutes);
 // Telegram Webhook Routes (Dynamic per bot and legacy default)
 app.use('/telegram', webhookRoutes);
 
-// 404 handler for unmatched routes
-app.use((req, res) => {
+// 404 handler for unmatched API / Telegram routes
+app.use(['/api', '/telegram'], (req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
 });
+
+// Mount Frontend (Vite middleware in development, static dist in production)
+async function mountFrontend() {
+  if (process.env.NODE_ENV !== 'production') {
+    const frontendRequire = createRequire(path.join(FRONTEND_DIR, 'package.json'));
+    const vitePkgPath = frontendRequire.resolve('vite/package.json');
+    const vitePkg = JSON.parse(fs.readFileSync(vitePkgPath, 'utf8'));
+    const importRel = vitePkg.exports?.['.']?.import?.default || vitePkg.exports?.['.']?.import || vitePkg.main || 'dist/node/index.js';
+    const viteEntry = pathToFileURL(path.resolve(path.dirname(vitePkgPath), importRel)).href;
+    const { createServer: createViteServer } = await import(viteEntry);
+    const { default: viteConfig } = await import(pathToFileURL(path.join(FRONTEND_DIR, 'vite.config.js')).href);
+    const vite = await createViteServer({
+      ...viteConfig,
+      root: FRONTEND_DIR,
+      configFile: false,
+      cacheDir: '/tmp/.vite-resolvedesk',
+      server: {
+        ...(viteConfig?.server || {}),
+        middlewareMode: true,
+        hmr: false,
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else if (fs.existsSync(FRONTEND_DIST)) {
+    app.use(express.static(FRONTEND_DIST));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(FRONTEND_DIST, 'index.html'));
+    });
+  }
+}
+
+await mountFrontend();
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -125,19 +174,16 @@ app.use((err, req, res, next) => {
   });
 });
 
-const server = app.listen(PORT, async () => {
+const server = app.listen(PORT, '0.0.0.0', async () => {
   console.log(`\n=============================================================`);
-  console.log(`🚀 ResolveDesk SaaS Backend running on port ${PORT}`);
-  console.log(`📊 Health Check & Discovery: http://localhost:${PORT}/`);
+  console.log(`🚀 ResolveDesk running on http://0.0.0.0:${PORT}`);
   console.log(`🤖 Telegram Webhook Endpoint: http://localhost:${PORT}/telegram/webhook`);
   if (PUBLIC_BASE_URL) {
     console.log(`🌐 Public Webhook URL     : ${PUBLIC_BASE_URL.replace(/\/+$/, '')}/telegram/webhook`);
   }
-  console.log(`⚡ Supabase Database       : ${SUPABASE_URL ? 'CONFIGURED (' + SUPABASE_URL + ')' : 'NOT CONFIGURED'}`);
-  console.log(`💾 Persistence             : Supabase only (no local fallback)`);
+  console.log(`⚡ Persistence             : ${IS_SUPABASE_CONFIGURED ? `Supabase (${SUPABASE_URL})` : 'In-memory mock store (db.json)'}`);
+  console.log(`🔐 Authentication          : ${IS_CLERK_CONFIGURED ? 'Clerk' : 'Local demo session'}`);
   console.log(`=============================================================`);
-
-  console.log(`Readiness check: http://localhost:${PORT}/ready`);
 });
 
 const workerInterval = setInterval(wakeTelegramWorker, 2000);
@@ -158,7 +204,7 @@ server.on('close', () => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    console.error(`❌ [Server] Port ${PORT} is already occupied by another process. Please terminate it (e.g. 'kill -9 $(lsof -ti:${PORT})') and restart.`);
+    console.error(`❌ [Server] Port ${PORT} is already occupied by another process.`);
     process.exit(1);
   } else {
     throw err;

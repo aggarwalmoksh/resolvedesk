@@ -1,6 +1,6 @@
 import { getAuth, verifyToken } from '@clerk/express';
 import { store } from '../db/store.js';
-import { CLERK_SECRET_KEY } from '../config.js';
+import { CLERK_SECRET_KEY, IS_CLERK_CONFIGURED } from '../config.js';
 
 export function sanitizeUser(user) {
   if (!user) return null;
@@ -8,26 +8,37 @@ export function sanitizeUser(user) {
   return safeUser;
 }
 
-// Clerk proves identity; Supabase proves the identity still has app access.
+// Clerk proves identity; Supabase (or in-memory mock store) proves app access.
 export async function authMiddleware(req, res, next) {
   try {
     let userId = null;
 
-    try {
-      const auth = getAuth(req);
-      if (auth?.userId) userId = auth.userId;
-    } catch {}
-
-    if (!userId) {
+    if (!IS_CLERK_CONFIGURED) {
       const authHeader = req.headers.authorization;
       if (authHeader && authHeader.startsWith('Bearer ')) {
         const rawToken = authHeader.slice(7).trim();
-        if (rawToken && rawToken !== 'null' && rawToken !== 'undefined') {
-          try {
-            const verified = await verifyToken(rawToken, { secretKey: CLERK_SECRET_KEY });
-            if (verified?.sub) userId = verified.sub;
-          } catch {
-            return res.status(401).json({ error: 'Authentication required.' });
+        if (rawToken.startsWith('demo:')) {
+          userId = rawToken.slice(5).trim();
+        }
+      }
+      if (!userId) userId = 'demo_owner_1';
+    } else {
+      try {
+        const auth = getAuth(req);
+        if (auth?.userId) userId = auth.userId;
+      } catch {}
+
+      if (!userId) {
+        const authHeader = req.headers.authorization;
+        if (authHeader && authHeader.startsWith('Bearer ')) {
+          const rawToken = authHeader.slice(7).trim();
+          if (rawToken && rawToken !== 'null' && rawToken !== 'undefined') {
+            try {
+              const verified = await verifyToken(rawToken, { secretKey: CLERK_SECRET_KEY });
+              if (verified?.sub) userId = verified.sub;
+            } catch {
+              return res.status(401).json({ error: 'Authentication required.' });
+            }
           }
         }
       }

@@ -2,13 +2,17 @@
   "name": "resolvedesk",
   "version": "2.0.0",
   "type": "module",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
   "scripts": {
-    "dev": "node run-all.js",
-    "dev:all": "node run-all.js",
+    "dev": "node server.js",
+    "dev:all": "node server.js",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
-    "start": "node run-all.js",
-    "build": "npm --prefix frontend ci --include=dev && npm --prefix frontend run build",
+    "start": "NODE_ENV=production node server.js",
+    "build": "npm --prefix frontend run build",
     "test": "npm --prefix backend test",
     "set-webhook": "npm --prefix backend run set-webhook",
     "get-webhook": "npm --prefix backend run get-webhook",

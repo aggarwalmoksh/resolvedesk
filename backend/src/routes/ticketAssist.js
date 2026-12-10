@@ -34,6 +34,10 @@ router.get('/reviews/:id', async (req, res, next) => {
       complaintAssigneeScope(req.user),
     );
     if (!ticket) return res.sendStatus(404);
+    if (!supabase) {
+      const review = await store.getCurrentRefundReview(req.org.id, ticket.id);
+      return res.json({ data: review });
+    }
     const { data, error } = await supabase
       .from('current_refund_review')
       .select('message_id,decision,customer_message,handoff')
@@ -61,6 +65,10 @@ router.get('/reviews/:id', async (req, res, next) => {
 router.get('/reviews/:id/receipts/:messageId', async (req, res, next) => {
   try {
     if (!(await enabled(req, 'ticketAssist'))) return res.sendStatus(404);
+    if (!supabase) {
+      const receipt = await store.getRefundReceipt(req.org.id, req.params.id, req.params.messageId, req.user.id);
+      return res.json({ data: receipt });
+    }
     const { data, error } = await supabase.from('refund_reviews').select('decision')
       .eq('org_id', req.org.id).eq('complaint_id', req.params.id)
       .eq('message_id', req.params.messageId).eq('decided_by', req.user.id).maybeSingle();
@@ -78,6 +86,11 @@ router.post('/reviews/:id', async (req, res, next) => {
     const revision = req.body?.evidenceRevision;
     if (!['approve', 'decline'].includes(decision)) return res.sendStatus(400);
     if (typeof revision !== 'number' || revision < 0) return res.sendStatus(400);
+    if (!supabase) {
+      const ok = await store.decideRefundReview(req.org.id, req.params.id, req.user.id, req.body.messageId, decision, revision);
+      if (!ok) return res.status(409).json({ error: 'This review is unavailable or already decided.' });
+      return res.json({ data: { decision } });
+    }
     const { data, error } = await supabase.rpc('decide_refund_review', {
       p_org: req.org.id,
       p_ticket: req.params.id,

@@ -5,8 +5,8 @@
   "description": "ResolveDesk SaaS Multi-Tenant Telegram Complaint Management Backend",
   "main": "src/index.js",
   "scripts": {
-    "start": "node --env-file=.env src/index.js",
-    "dev": "node --env-file=.env --watch src/index.js",
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "dev": "node --env-file-if-exists=.env --watch src/index.js",
     "test": "node test-saas-flow.js && node --test test-ai-foundation.js test-tenant-webhook.js test-policy-recovery.js test-ticket-assist.js test-policy-retrieval.js",
     "db:deploy": "node src/db/deployMigrations.js",
     "migrate:bot-tokens": "node src/db/migrateBotTokens.js",
@@ -29,7 +29,6 @@
     "@supabase/supabase-js": "^2.109.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "resolvedesk": "file:..",
     "ws": "^8.23.1"
   }
 }

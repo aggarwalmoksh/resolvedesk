@@ -2,13 +2,25 @@ import React from 'react';
 import { ActionButton } from '../../ui/ActionButton';
 import { useClerk } from '@clerk/react';
 import { Building2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { HAS_CLERK_KEY, useAuth } from '../../context/AuthContext';
 import { initials } from '../../lib/format';
 import { PageHeading } from '../../workspace/controls';
 
+function ClerkProfileButton() {
+  const { openUserProfile } = useClerk();
+  return (
+    <ActionButton
+      label="Manage profile"
+      hover="Edit account details"
+      pressed="Opening profile…"
+      icon={UserRound}
+      onClick={() => openUserProfile()}
+    />
+  );
+}
+
 export function ProfileView() {
   const { user, org, clerkUser, signOut } = useAuth();
-  const { openUserProfile } = useClerk();
   const displayName = clerkUser?.fullName || user.name || user.email || 'Your account';
   const email = clerkUser?.primaryEmailAddress?.emailAddress || user.email;
 
@@ -22,7 +34,7 @@ export function ProfileView() {
             <span className="rd-profile-avatar rd-initial" aria-hidden="true">{initials(displayName)}</span>}
           <h2>{displayName}</h2>
           {email && <p>{email}</p>}
-          <ActionButton label="Manage profile" hover="Edit account details" pressed="Opening profile…" icon={UserRound} onClick={() => openUserProfile()} />
+          {HAS_CLERK_KEY && <ClerkProfileButton />}
         </div>
       </section>
       <div className="rd-account-details">
@@ -34,7 +46,7 @@ export function ProfileView() {
         <section className="rd-panel rd-account-card">
           <h2><ShieldCheck aria-hidden /> Sign-in and security</h2>
           <dl>
-            <div><dt>Sign-in provider</dt><dd>Clerk</dd></div>
+            <div><dt>Sign-in provider</dt><dd>{HAS_CLERK_KEY ? 'Clerk' : 'Local Demo Session'}</dd></div>
             {clerkUser?.primaryEmailAddress?.verification?.status === 'verified' &&
               <div><dt>Primary email</dt><dd>Verified</dd></div>}
           </dl>

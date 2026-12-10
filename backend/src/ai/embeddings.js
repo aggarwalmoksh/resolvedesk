@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+
 export const EMBEDDING_DIMENSION = 384;
 export const DEFAULT_LOCAL_EMBEDDING_MODEL = 'Xenova/bge-small-en-v1.5';
 
@@ -6,6 +8,27 @@ export const BGE_QUERY_PREFIX = 'Represent this sentence for searching relevant 
 export const BGE_DOC_PREFIX = 'Represent this passage for retrieval: ';
 
 let localPipelinePromise = null;
+let cachedLocalAvailability = null;
+
+export function isLocalEmbeddingAvailable() {
+  if (cachedLocalAvailability !== null) return cachedLocalAvailability;
+  const candidateBases = [
+    new URL('../../local-inference/package.json', import.meta.url),
+    import.meta.url,
+  ];
+  for (const base of candidateBases) {
+    try {
+      const req = createRequire(base);
+      req.resolve('@huggingface/transformers');
+      cachedLocalAvailability = true;
+      return true;
+    } catch {
+      // Try next resolution root.
+    }
+  }
+  cachedLocalAvailability = false;
+  return false;
+}
 
 function normalizeVector(values) {
   const vector = Array.from(values, Number);
@@ -47,6 +70,7 @@ export function getEmbeddingConfig(env = process.env) {
 }
 
 async function getLocalEmbedder(modelId) {
+  if (!isLocalEmbeddingAvailable()) return null;
   if (!localPipelinePromise) {
     localPipelinePromise = (async () => {
       let pipeline;
@@ -116,6 +140,7 @@ async function embedWithAzure(texts, deployment) {
 
 async function embedWithLocal(texts, modelId) {
   const extractor = await getLocalEmbedder(modelId);
+  if (!extractor) return null;
   const vectors = [];
   for (const text of texts) {
     const output = await extractor(text, { pooling: 'mean', normalize: true });
@@ -170,8 +195,8 @@ export async function embedQuery(text) {
   if (!clean) {
     throw new Error('Text is required for embedding.');
   }
-  const [vector] = await embedBatch([clean], { type: 'query' });
-  return vector;
+  const vectors = await embedBatch([clean], { type: 'query' });
+  return vectors?.[0] ?? null;
 }
 
 /**
@@ -183,8 +208,8 @@ export async function embedDocument(text) {
   if (!clean) {
     throw new Error('Text is required for embedding.');
   }
-  const [vector] = await embedBatch([clean], { type: 'document' });
-  return vector;
+  const vectors = await embedBatch([clean], { type: 'document' });
+  return vectors?.[0] ?? null;
 }
 
 /**

@@ -60,7 +60,7 @@ export function MetricNumber({ value, format }) {
   return <><span className="sr-only">{format.format(value)}</span><motion.span aria-hidden>{label}</motion.span></>;
 }
 
-export function WorkspaceDialog({ title, onClose, children, drawer = false }) {
+export function WorkspaceDialog({ title, onClose, children, drawer = false, hideHeader = false }) {
   const ref = React.useRef(null);
   const trigger = React.useRef(null);
   const id = useId();
@@ -97,8 +97,10 @@ export function WorkspaceDialog({ title, onClose, children, drawer = false }) {
     onCancel={event => { event.preventDefault(); requestClose(); }}
     onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
     <div className="rd-dialog-content">
-      <header><h2 id={id}>{title}</h2><button type="button" className="rd-icon-button" aria-label="Close" onClick={requestClose}>×</button></header>
-      {children}
+      {!hideHeader && (
+        <header><h2 id={id}>{title}</h2><button type="button" className="rd-icon-button" aria-label="Close" onClick={requestClose}>×</button></header>
+      )}
+      {typeof children === 'function' ? children({ titleId: id, requestClose }) : children}
     </div>
   </dialog>;
 }

@@ -5,7 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { SignIn, SignUp } from '@clerk/react';
 import { AlertCircle } from 'lucide-react';
 import { api } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
+import { HAS_CLERK_KEY, useAuth } from '../../context/AuthContext';
 import { Button, Input, Card } from '../../ui/primitives';
 
 function AuthCardPlaceholder({ signUp }) {
@@ -22,7 +22,7 @@ function AuthCardPlaceholder({ signUp }) {
 }
 
 export const AuthScreen = () => {
-  const { clerkUser, workspaceRequired, onboardBusiness, completeInvitation, signOut } = useAuth();
+  const { clerkUser, isSignedIn, workspaceRequired, onboardBusiness, completeInvitation, signInDemo, signOut } = useAuth();
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const params = useMemo(() => new URLSearchParams(search), [search]);
@@ -104,7 +104,7 @@ export const AuthScreen = () => {
     }
   };
 
-  if (!clerkUser && !onSignIn && !onSignUp) {
+  if (!isSignedIn && !onSignIn && !onSignUp) {
     return <Navigate to={{ pathname: isSignUp ? '/app/sign-up' : '/app/sign-in', search }} replace />;
   }
 
@@ -169,7 +169,26 @@ export const AuthScreen = () => {
           /* Authentication Screen — Single clean card rendered by Clerk directly */
           <div className="w-full flex flex-col items-center">
             <div className="w-full flex justify-center">
-              {isSignUp ? (
+              {!HAS_CLERK_KEY ? (
+                <Card className="w-full p-7 space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="text-lg font-semibold text-text-primary">
+                      {isSignUp ? 'Create workspace session' : 'Sign in to ResolveDesk'}
+                    </h2>
+                    <p className="text-xs text-text-secondary">
+                      Continue into the pre-configured ResolveDesk workspace with live sample tickets, bots, and team settings.
+                    </p>
+                  </div>
+                  <ActionButton
+                    type="button"
+                    className="rd-primary w-full"
+                    label="Continue to Workspace"
+                    hover="Open Demo Workspace"
+                    pressed="Opening workspace…"
+                    onClick={() => signInDemo?.()}
+                  />
+                </Card>
+              ) : isSignUp ? (
                 <SignUp
                   fallback={<AuthCardPlaceholder signUp />}
                   routing="path"

@@ -3,12 +3,32 @@ import { clerkClient, getAuth, verifyToken } from '@clerk/express';
 import { authMiddleware, sanitizeUser } from '../middleware/authMiddleware.js';
 import { store, DEFAULT_PERMISSIONS } from '../db/store.js';
 import { complaintAssigneeScope } from '../middleware/rbacMiddleware.js';
-import { CLERK_SECRET_KEY } from '../config.js';
+import { CLERK_SECRET_KEY, IS_CLERK_CONFIGURED } from '../config.js';
 import { setAiFeatureFlags } from '../ai/featureFlags.js';
 
 const router = express.Router();
 
 async function clerkIdentity(req) {
+  if (!IS_CLERK_CONFIGURED) {
+    const authHeader = req.headers.authorization;
+    let demoId = 'demo_owner_1';
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const rawToken = authHeader.slice(7).trim();
+      if (rawToken.startsWith('demo:')) {
+        demoId = rawToken.slice(5).trim() || 'demo_owner_1';
+      }
+    }
+    const existing = await store.getUserByClerkId(demoId);
+    const email = existing?.email || `${demoId}@resolvedesk.demo`;
+    return {
+      clerk_user_id: demoId,
+      email,
+      name: existing?.name || req.body?.name || 'ResolveDesk Owner',
+      phone: existing?.phone || null,
+      verifiedEmails: [email.toLowerCase()],
+    };
+  }
+
   let userId = null;
   let sessionClaims = null;
 
