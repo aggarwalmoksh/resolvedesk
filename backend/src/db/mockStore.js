@@ -358,6 +358,25 @@ class MockStore {
     return stats;
   }
 
+  async queryVisibleComplaintList(orgId, participant, filters = {}, limit = 10) {
+    return this.complaints
+      .filter(c => {
+        if (c.org_id !== orgId || c.isolation_review_required) return false;
+        if (participant && c.assigned_to !== participant && !(c.collaborator_ids || []).includes(participant)) return false;
+        for (const key of ['category', 'priority', 'status']) {
+          if (filters[key] && filters[key] !== 'all' && c[key] !== filters[key]) return false;
+        }
+        if (filters.from && c.created_at < filters.from) return false;
+        if (filters.to && c.created_at > filters.to) return false;
+        return true;
+      })
+      .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))
+      .slice(0, Math.min(25, Math.max(1, limit)))
+      .map(({ id, ticket_number, title, description, category, priority, status, created_at, updated_at }) => ({
+        id, ticket_number, title, description, category, priority, status, created_at, updated_at,
+      }));
+  }
+
   async getComplaints(orgId, filters = {}) {
     return this.complaints
       .filter(c => {

@@ -161,6 +161,25 @@ function StatsSummary({ stats }) {
   );
 }
 
+function ComplaintResults({ complaints }) {
+  if (!Array.isArray(complaints) || complaints.length === 0) return null;
+  return (
+    <section className="rd-chat-complaint-results" aria-label="Matching complaints">
+      {complaints.map((complaint) => (
+        <article className="rd-chat-complaint-result" key={complaint.id}>
+          <strong>{complaint.title || complaint.ticket_number || 'Untitled complaint'}</strong>
+          <span>
+            {[complaint.ticket_number, complaint.category, complaint.priority, complaint.status]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {complaint.description && <p>{String(complaint.description).slice(0, 280)}</p>}
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export function WorkspaceChat({ onClose, titleId: externalTitleId }) {
   const fallbackId = useId();
   const titleId = externalTitleId || fallbackId;
@@ -462,6 +481,7 @@ export function WorkspaceChat({ onClose, titleId: externalTitleId }) {
                         <AnswerBody text={item.data.answer} />
 
                         <StatsSummary stats={item.data.stats} />
+                        <ComplaintResults complaints={item.data.complaints} />
 
                         {item.data.citations?.length > 0 && (
                           <div className="rd-chat-citations">
