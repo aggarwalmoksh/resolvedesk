@@ -131,7 +131,8 @@ export async function reindexWorkspacePolicies(orgId) {
 
   const latestByPolicy = new Map();
   for (const row of data || []) {
-    if (!latestByPolicy.has(row.policy_id)) latestByPolicy.set(row.policy_id, row);
+    // Rebuild the active published revision, not a newer unpublished draft.
+    if (row.status === 'published' && !latestByPolicy.has(row.policy_id)) latestByPolicy.set(row.policy_id, row);
   }
 
   let policiesIndexed = 0;

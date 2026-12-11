@@ -168,6 +168,11 @@ try {
       ${readFileSync(new URL('./migrations/policy_section_access.sql', import.meta.url), 'utf8')}
       insert into resolvedesk_migrations.applied values ('policy_section_access_v1');
     \\endif
+    select not exists (select 1 from resolvedesk_migrations.applied where version='ticket_policy_rag_v2') as policies_pending \\gset
+    \\if :policies_pending
+      ${readFileSync(new URL('./migrations/ticket_policy_rag_v2.sql', import.meta.url), 'utf8')}
+      insert into resolvedesk_migrations.applied values ('ticket_policy_rag_v2');
+    \\endif
     notify pgrst, 'reload schema';
   `);
 

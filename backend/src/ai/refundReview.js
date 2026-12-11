@@ -1,11 +1,22 @@
-import { handleAutoTurn, isAutoReplyActiveForTurn } from './autoResolution.js';
+import { chooseAction, handleAutoTurn, isAutoReplyActiveForTurn } from './autoResolution.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 import { searchPublishedPolicies } from './policies.js';
 import { requestAzureJson } from './azureClient.js';
 import { getAiFeatureFlags, isAiFeatureEnabled, listTicketAssistOrgIds } from './featureFlags.js';
 
-export async function buildAssistNote({ orgId, refund, history, latest }, { search = searchPublishedPolicies, infer = requestAzureJson } = {}) {
+export async function buildAssistNote({ orgId, refund, history, latest, plan }, { search = searchPublishedPolicies, infer = requestAzureJson } = {}) {
+  if (!refund) {
+    const decision = plan || await chooseAction({ orgId, latest, history, refund: false }, { search, infer });
+    const references = (decision.policyReferences || [])
+      .map(policy => `${policy.title} v${policy.version}, ${policy.section}`)
+      .join('; ') || 'No verified policy reference.';
+    if (decision.action === 'reply' || decision.action === 'ask_for_details') {
+      return `Suggested customer reply: ${decision.reply}\nPolicy references: ${references}`;
+    }
+    return `Staff review needed. ${decision.reply || 'The request could not be answered from customer-visible policy.'}\nPolicy references: ${references}`;
+  }
+
   let note =
     'Human review required. Recommendation: need_more_evidence. Verify the transaction and applicable policy before deciding.';
   const policies = await search({
@@ -13,8 +24,6 @@ export async function buildAssistNote({ orgId, refund, history, latest }, { sear
     audience: refund ? 'staff' : 'customer',
     query: (refund ? 'refund ' : '') + latest,
   }).catch(() => []);
-  if (!refund)
-    note = 'Staff review needed. No supported answer is available.';
   let cited = [];
   if (policies.length) {
     const fields = refund

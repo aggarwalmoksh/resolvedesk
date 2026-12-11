@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 
 import { hybridEnabled, hybridSearch } from './policyRetrieval.js';
+import { rewriteQuerySync } from './queryRewriter.js';
 import { splitPolicySections } from '../../../shared/policySections.js';
 
 async function searchScopedVersions({ orgId, audience, query }) {
@@ -45,18 +46,13 @@ async function searchScopedVersions({ orgId, audience, query }) {
 export async function searchPublishedPolicies({ orgId, audience, query }) {
   if (!supabase) return store.searchPolicies({ orgId, audience, query });
   if (hybridEnabled(orgId)) {
-    const scoped = await searchScopedVersions({ orgId, audience, query });
-    let ranked = [];
     try {
-      ranked = await hybridSearch({ orgId, audience, query });
+      const ranked = await hybridSearch({ orgId, audience, query });
+      if (ranked.length) return ranked;
     } catch (error) {
       console.warn('[AI] Hybrid policy search unavailable; using scoped policy results.', error?.code || error?.name || 'unknown');
-      return scoped;
     }
-    const merged = [...ranked, ...scoped];
-    return merged.filter((row, index) => merged.findIndex(candidate =>
-      candidate.policyId === row.policyId && candidate.version === row.version && candidate.section === row.section && candidate.excerpt === row.excerpt,
-    ) === index).slice(0, 5);
+    return searchScopedVersions({ orgId, audience, query: rewriteQuerySync(query).query });
   }
-  return searchScopedVersions({ orgId, audience, query });
+  return searchScopedVersions({ orgId, audience, query: rewriteQuerySync(query).query });
 }

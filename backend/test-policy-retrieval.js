@@ -25,12 +25,15 @@ test('an invalid generation citation yields a private human handoff', async () =
 });
 
 test('reranking outage preserves the first four database-ranked passages', async () => {
-  const data = Array.from({length: 6}, (_, i) => ({ title: String(i), excerpt: 'policy' }));
+  const data = Array.from({length: 6}, (_, i) => ({
+    policy_id: 'policy-' + i, title: String(i), version: 1, section: 'Section ' + i,
+    section_index: i, parent_content: 'policy', child_excerpt: 'evidence',
+  }));
   const infer = async () => { throw new Error('unavailable'); };
   const result = await hybridSearch({orgId:'a', audience:'customer', query:'refund'}, {
-    infer, db: {rpc: async () => ({data})}, vectors: async () => [],
+    infer, db: {rpc: async () => ({data})}, vectors: async () => [], rerank: async () => { throw new Error('unavailable'); },
   });
-  assert.deepEqual(result, data.slice(0, 4));
+  assert.deepEqual(result.map(row => row.policyId), data.slice(0, 4).map(row => row.policy_id));
 });
 
 test('indexing requires explicit overlapping workspace approval', t => {
@@ -56,20 +59,21 @@ test('local retrieval embeds the rewrite, reranks children and returns distinct 
     else process.env.AI_POLICY_MODEL_PROVIDER = previous;
   });
   const candidates = [1, 2, 3, 4, 5, 5].map((n, i) => ({
-    policyId: 'p', version: 2, section: 'Chunk ' + n, excerpt: 'Parent ' + n, child: 'Child ' + i,
+    policy_id: 'p', title: 'Policy', version: 2, section: 'Chunk ' + n, section_index: n,
+    parent_content: 'Parent ' + n, child_excerpt: 'Child ' + i,
   }));
   const result = await hybridSearch({orgId:'tenant-a', audience:'customer', query:'wapas kab?'}, {
     infer: async () => ({english:'return deadline'}),
-    vectors: async ([text], query) => {
-      assert.equal(text, 'return deadline');
-      assert.equal(query, true);
+    vectors: async ([text], options) => {
+      assert.ok(text.includes('return deadline'));
+      assert.deepEqual(options, { type: 'query' });
       return [Array(384).fill(1)];
     },
     db: {rpc: async (name,args) => {
-      assert.equal(name,'search_policy_children');
+      assert.equal(name,'search_workspace_policies_hybrid_v2');
       assert.equal(args.p_org,'tenant-a');
-      assert.equal(args.p_model,'Xenova/bge-small-en-v1.5');
-      assert.equal(JSON.parse(args.p_embedding).length,384);
+      assert.equal(args.p_embedding_model,'local:Xenova/bge-small-en-v1.5');
+      assert.equal(JSON.parse(args.p_query_embedding).length,384);
       return {data:candidates};
     }},
     rerank: async (_, rows) => rows.toReversed(),
