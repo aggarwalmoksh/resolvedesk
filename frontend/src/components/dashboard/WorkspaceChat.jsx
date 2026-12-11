@@ -156,6 +156,7 @@ function StatsSummary({ stats }) {
         <BreakdownGroup label="Category" map={stats.byCategory} />
         <BreakdownGroup label="Priority" map={stats.byPriority} />
         <BreakdownGroup label="Status" map={stats.byStatus} />
+        <BreakdownGroup label="Assignee" map={stats.byAssignee} />
       </div>
     </section>
   );

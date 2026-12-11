@@ -74,10 +74,10 @@ class SupabaseStore {
 
   async getCustomerById(id, orgId) { const { data, error } = await db().from('customers').select('*').eq('id', id).eq('org_id', orgId).maybeSingle(); checked(error, 'Could not load customer'); return data; }
   async queryVisibleComplaintAnalytics(orgId, participant, filters) {
-    const stats = { total: 0, byCategory: {}, byPriority: {}, byStatus: {} };
+    const stats = { total: 0, byCategory: {}, byPriority: {}, byStatus: {}, byAssignee: {} };
     let after;
     while (true) {
-      let query = db().from('complaints').select('id,category,priority,status')
+      let query = db().from('complaints').select('id,category,priority,status,assigned_to,assignee:users!complaints_assigned_to_fkey(name)')
         .eq('org_id', orgId).eq('isolation_review_required', false).order('id').limit(250);
       if (participant) query = forTicketParticipant(query, participant);
       for (const key of ['category', 'priority', 'status']) {
@@ -95,6 +95,9 @@ class SupabaseStore {
           const label = row[field] || 'unknown';
           counts[label] = (counts[label] || 0) + 1;
         }
+        const assignee = Array.isArray(row.assignee) ? row.assignee[0] : row.assignee;
+        const assigneeLabel = row.assigned_to ? assignee?.name || 'Assigned' : 'Unassigned';
+        stats.byAssignee[assigneeLabel] = (stats.byAssignee[assigneeLabel] || 0) + 1;
       }
       after = data[data.length - 1].id;
     }

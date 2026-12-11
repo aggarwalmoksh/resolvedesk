@@ -31,10 +31,10 @@ Ask one concise question to understand the request. If an approved workspace pol
     status: 'published',
     body: `# Employee Leave & Time-Off Intake Guide
 
-This sample is an internal intake guide, not a statement of leave entitlements. It intentionally does not define leave balances, paid leave, notice periods, or approval authority. Use the organization's approved HR policy for those rules; if it is not published, say so and route the question to HR.
+This guide covers leave-request intake only. It does not specify paid-leave balances, carryover rules, notice periods, or sick-leave approval authority. Those details must be stated in a separate, published HR policy.
 
 For a leave request, collect the requested dates, leave type if known, and whether the employee needs help finding the correct process. Do not ask for medical details in a general support conversation. For urgent or sensitive circumstances, route to the appropriate manager or HR contact.
 
-For questions such as “How many paid leave days do I have?”, “Can I carry leave forward?”, or “Who approves sick leave?”, retrieve the applicable published HR policy. If no policy supports the answer, do not guess; ask which leave type or date range they mean and refer them to HR.`,
+The information collected for an intake is the requested date range and leave type, if known. Medical details should not be collected in a general support conversation.`,
   },
 ];

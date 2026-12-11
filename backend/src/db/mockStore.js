@@ -337,7 +337,7 @@ class MockStore {
   }
 
   async queryVisibleComplaintAnalytics(orgId, participant, filters = {}) {
-    const stats = { total: 0, byCategory: {}, byPriority: {}, byStatus: {} };
+    const stats = { total: 0, byCategory: {}, byPriority: {}, byStatus: {}, byAssignee: {} };
     const rows = this.complaints.filter(c => {
       if (c.org_id !== orgId || c.isolation_review_required) return false;
       if (participant && c.assigned_to !== participant && !(c.collaborator_ids || []).includes(participant)) return false;
@@ -354,6 +354,9 @@ class MockStore {
         const label = row[field] || 'unknown';
         counts[label] = (counts[label] || 0) + 1;
       }
+      const assignee = this.users.find(user => user.id === row.assigned_to && user.org_id === orgId);
+      const assigneeLabel = row.assigned_to ? assignee?.name || 'Assigned' : 'Unassigned';
+      stats.byAssignee[assigneeLabel] = (stats.byAssignee[assigneeLabel] || 0) + 1;
     }
     return stats;
   }
