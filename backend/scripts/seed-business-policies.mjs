@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import '../src/config.js';
 import { supabase } from '../src/db/supabase.js';
 import { indexPolicyVersion } from '../src/ai/policyIndexer.js';
+import { DEMO_POLICIES } from '../../shared/demoPolicies.js';
 
 export const BUSINESS_POLICIES = [
+  ...DEMO_POLICIES,
   {
     title: 'Customer Return, Refund & Replacement Policy',
     audience: 'customer',

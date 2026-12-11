@@ -23,7 +23,10 @@ export async function ingestTelegramUpdate(bot, body) {
   }
 
   const source = message.text || message.caption;
-  const text = typeof source === 'string' && source.trim() ? source.trim() : '[Non-text message]';
+  const photoAttached = Array.isArray(message.photo) && message.photo.length > 0;
+  const cleanSource = typeof source === 'string' && source.trim() ? source.trim() : '';
+  const text = [cleanSource || (photoAttached ? '' : '[Non-text message]'), photoAttached ? '[Photo attachment received]' : '']
+    .filter(Boolean).join('\n');
   const command = message.entities?.some?.(entity => entity.type === 'bot_command' && entity.offset === 0);
   if (command || /^\/[a-z][\w]*(?:@[a-z\w]+)?(?:\s|$)/i.test(text) || GREETING_ONLY.test(text)) {
     return { status: 'ignored' };

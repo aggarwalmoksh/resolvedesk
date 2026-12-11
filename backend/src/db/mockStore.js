@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLAN_CATALOG } from '../../../shared/plans.js';
+import { splitPolicySections } from '../../../shared/policySections.js';
 import { fingerprintToken, protectBotToken } from '../services/botSecrets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,9 +18,9 @@ export const PLANS = {
 };
 
 export const DEFAULT_PERMISSIONS = {
-  owner: { can_reply: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
-  admin: { can_reply: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
-  agent: { can_reply: true, can_update_status: true, can_assign: false, can_manage_team: false, can_manage_bots: false, can_view_analytics: true },
+  owner: { can_reply: true, can_stop_ai: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
+  admin: { can_reply: true, can_stop_ai: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
+  agent: { can_reply: true, can_stop_ai: false, can_update_status: true, can_assign: false, can_manage_team: false, can_manage_bots: false, can_view_analytics: true },
 };
 
 function loadSeedData() {
@@ -628,7 +629,7 @@ class MockStore {
       .sort((a, b) => b.version - a.version)[0] || null;
   }
 
-  async savePolicy({ org_id, policy_id, version, title, body, audience, status }) {
+  async savePolicy({ org_id, policy_id, version, title, body, audience, section_access = [], status }) {
     const prev = await this.getLatestPolicy(org_id, policy_id);
     const nextVersion = version + 1;
     const row = {
@@ -638,9 +639,11 @@ class MockStore {
       title: title.trim(),
       body: body.trim(),
       audience,
+      section_access,
       status,
       published_version: status === 'published' ? nextVersion : prev?.published_version ?? null,
       published_audience: status === 'published' ? audience : prev?.published_audience ?? null,
+      published_section_access: status === 'published' ? section_access : prev?.published_section_access ?? null,
       updated_at: new Date().toISOString(),
     };
     this.policies.push(row);
@@ -656,18 +659,21 @@ class MockStore {
         .split(/[^a-z0-9]+/)
         .filter(t => t.length >= 2)
     )];
-    const published = (await this.listPolicies(orgId)).filter(
-      p => p.published_version && (audience === 'staff' || p.published_audience === 'customer')
-    );
+    const published = new Map();
+    for (const policy of this.policies.filter(p => p.org_id === orgId && p.status === 'published').sort((a, b) => b.version - a.version)) {
+      if (!published.has(policy.policy_id)) published.set(policy.policy_id, policy);
+    }
 
     const sections = [];
-    for (const p of published) {
-      const chunks = String(p.body || '').split(/(?=^##\s+)/m).map(s => s.trim()).filter(Boolean);
-      const parts = chunks.length ? chunks : [String(p.body || '').trim()];
+    for (const p of published.values()) {
+      const hasInternalSection = p.section_access?.some(scope => scope.audience === 'staff') || p.audience === 'staff';
+      const parts = splitPolicySections(p.body);
       for (const part of parts) {
-        const headingMatch = part.match(/^#{1,6}\s+(.+)/);
-        const sectionTitle = headingMatch ? headingMatch[1].trim() : p.title;
-        const cleanBody = headingMatch ? part.slice(headingMatch[0].length).trim() : part;
+        const sectionScope = p.section_access?.find(scope => scope.section_index === part.sectionIndex)?.audience || p.published_audience || p.audience;
+        if (audience === 'customer' && sectionScope !== 'customer') continue;
+        const sectionTitle = part.headingPath || p.title;
+        const safeTitle = audience === 'customer' && hasInternalSection ? part.headingPath || 'Customer policy section' : p.title;
+        const cleanBody = part.content;
         if (!cleanBody) continue;
         const searchable = `${p.title} ${sectionTitle} ${cleanBody}`.toLowerCase();
         let score = 0;
@@ -676,9 +682,11 @@ class MockStore {
         }
         sections.push({
           policyId: p.policy_id,
-          title: p.title,
+          title: safeTitle,
           version: p.published_version,
           section: sectionTitle,
+          sectionIndex: part.sectionIndex,
+          audience: sectionScope,
           excerpt: cleanBody,
           score,
         });

@@ -7,6 +7,24 @@ function checkedText(text) {
   return text;
 }
 
+function htmlToPolicyText(html) {
+  const container = document.createElement('div');
+  container.innerHTML = html;
+  const render = node => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim();
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const tag = node.tagName.toLowerCase();
+    const content = [...node.childNodes].map(render).filter(Boolean).join(tag === 'li' ? ' ' : '');
+    if (/^h[1-6]$/.test(tag)) return `${'#'.repeat(Number(tag[1]))} ${content}\n\n`;
+    if (tag === 'p' || tag === 'div') return `${content}\n\n`;
+    if (tag === 'li') return `- ${content}\n`;
+    if (tag === 'tr') return `| ${[...node.children].map(cell => cell.textContent.trim()).join(' | ')} |\n`;
+    if (tag === 'table') return `${content}\n`;
+    return content;
+  };
+  return [...container.childNodes].map(render).join('').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 async function pdfText(buffer) {
   const pdf = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
@@ -37,7 +55,8 @@ export async function importPolicy(file) {
     text = await file.text();
   } else if (extension === 'docx') {
     const { default: mammoth } = await import('mammoth/mammoth.browser');
-    text = (await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value;
+    const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+    text = htmlToPolicyText(result.value);
   } else if (extension === 'pdf') {
     text = await pdfText(await file.arrayBuffer());
   } else {

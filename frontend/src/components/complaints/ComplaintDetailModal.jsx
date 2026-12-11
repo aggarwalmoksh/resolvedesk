@@ -12,6 +12,7 @@ import {
   NotebookPen,
   RefreshCw,
   Send,
+  Hand,
   SlidersHorizontal,
   UserCheck,
   UserPlus,
@@ -57,6 +58,7 @@ function Conversation({ complaint, onClose }) {
     changeCollaborator,
     addComplaintNote,
     replyToComplaint,
+    stopAi,
     fetchComplaintDetails,
   } = useData();
   const { user, can } = useAuth();
@@ -233,7 +235,7 @@ function Conversation({ complaint, onClose }) {
                 {complaint.ai_handling && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="rd-badge">AI handling</span>
+                    <span className="rd-badge rd-ai-badge"><i /> AI working</span>
                   </>
                 )}
               </div>
@@ -583,10 +585,18 @@ function Conversation({ complaint, onClose }) {
             </p>
           )}
 
+          {tab === 'conversation' && complaint.ai_handling && (
+            <div className="rd-ai-live-panel" role="status">
+              <span className="rd-ai-live-indicator" aria-hidden="true" />
+              <span><strong>AI is working on this complaint</strong><small>You can follow the conversation while it gathers details and prepares the right next step.</small></span>
+              {can('can_stop_ai') && <button type="button" className="rd-secondary" disabled={Boolean(busy)} onClick={() => perform('stop-ai', () => stopAi(id))}><Hand size={15} aria-hidden="true" /> Stop AI · take over</button>}
+            </div>
+          )}
+
           {tab === 'conversation' && can('can_reply') && (
             complaint.ai_handling ? (
               <div className="rd-notice" role="status">
-                AI is currently handling this ticket. You can view the conversation and reply once AI hands it off to a human.
+                AI has control of the customer conversation. Replying will be available after handoff or when an authorized teammate stops AI.
               </div>
             ) : (
             <form className="rd-ticket-composer" onSubmit={sendReply}>

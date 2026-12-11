@@ -1,4 +1,4 @@
-import { handleAutoTurn, isAutoReplyActiveForTurn } from './autoResolution.js';
+import { handleAutoTurn, isAutoReplyActiveForTurn, wrongItemFollowup } from './autoResolution.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 import { searchPublishedPolicies } from './policies.js';
@@ -15,6 +15,14 @@ export async function buildAssistNote({ orgId, refund, history, latest }, { sear
   }).catch(() => []);
   if (!refund)
     note = 'Staff review needed. No supported answer is available.';
+  // Wrong-item tickets have a clear, short evidence request. Keep the private
+  // assist aligned with the customer-facing AI flow instead of generating a
+  // long speculative draft.
+  const wrongItem = !refund && wrongItemFollowup(history, latest);
+  if (wrongItem?.action === 'ask_for_details') {
+    const matching = policies.filter(p => /wrong item|incorrect item|shipping label|photograph|photo/i.test(p.excerpt || ''));
+    return `Suggested customer reply: ${wrongItem.reply}\nPolicy references: ${matching.map(p => `${p.title} v${p.version}, ${p.section}`).join('; ') || 'No verified policy reference.'}`;
+  }
   let cited = [];
   if (policies.length) {
     const fields = refund
@@ -49,13 +57,13 @@ export async function buildAssistNote({ orgId, refund, history, latest }, { sear
         (!refund || ['approve', 'decline', 'need_more_evidence'].includes(result?.recommendation)) &&
         (refund || ['reply', 'ask_for_details', 'human_review'].includes(result?.action)) &&
         fields.every(
-          (k) => typeof result?.[k] === 'string' && result[k].trim(),
+          (k) => typeof result?.[k] === 'string' && result[k].trim() && (refund || result[k].trim().length <= 220),
         )
       ) {
         cited = [...new Set(result.citations)].map(i => policies[i]);
-        note = fields
-          .map((k) => k.toUpperCase() + ' — ' + result[k])
-          .join('\n');
+        note = refund
+          ? fields.map((k) => k.toUpperCase() + ' — ' + result[k]).join('\n')
+          : `Suggested customer reply: ${result.draft}`;
       }
     } catch {
       /* Staff still receive the ticket when inference is unavailable. */
@@ -75,10 +83,10 @@ async function prepareReview(job) {
 
   const { data: messages, error: historyError } = await supabase.from('complaint_messages')
     .select('id,sender_type,message_text,telegram_received_at').eq('org_id', job.org_id).eq('complaint_id', ticket.id)
-    .in('sender_type', ['customer', 'agent']).order('created_at', { ascending: false })
-    .order('id', { ascending: false }).limit(30);
+    .in('sender_type', ['customer', 'agent']).order('created_at', { ascending: true })
+    .order('id', { ascending: true });
   if (historyError) throw new Error('Could not load the review conversation.');
-  const history = messages.reverse().map(message => ({
+  const history = messages.map(message => ({
     speaker: message.sender_type, text: message.message_text.slice(0, 1500),
   }));
   const latest = job.customer_message.slice(0, 1500);

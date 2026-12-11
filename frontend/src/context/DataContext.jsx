@@ -44,6 +44,8 @@ function ScopedDataProvider({ children }) {
   const [hydrated, setHydrated] = useState(false);
   const inFlight = useRef(new Set());
   const refreshVersion = useRef(0);
+  const knownAiTickets = useRef(new Map());
+  const notifiedHandoffs = useRef(new Set());
 
   const [optimisticComplaints, applyComplaint] = useOptimistic(
     complaints,
@@ -114,6 +116,17 @@ function ScopedDataProvider({ children }) {
       if (version !== refreshVersion.current) return;
       setComplaintError(complaintsData.status === 'rejected');
       if (complaintsData.status === 'fulfilled' && Array.isArray(complaintsData.value)) {
+        for (const ticket of complaintsData.value) {
+          const wasHandling = knownAiTickets.current.get(ticket.id);
+          const recentAssistantHandoff = ticket.assigned_to && ticket.messages?.some(message =>
+            message.sender_type === 'agent' && message.sender_id === 'assistant' &&
+            Date.now() - Date.parse(message.created_at || '') < 60_000);
+          if (((wasHandling && !ticket.ai_handling && ticket.assigned_to) || ticket.human_handoff || (!knownAiTickets.current.has(ticket.id) && recentAssistantHandoff)) && !notifiedHandoffs.current.has(ticket.id)) {
+            showToast(`Human handoff · ${ticket.ticket_number || 'Ticket'} is ready for your team.`);
+            notifiedHandoffs.current.add(ticket.id);
+          }
+          knownAiTickets.current.set(ticket.id, Boolean(ticket.ai_handling));
+        }
         setComplaints(complaintsData.value);
       } else if ([401, 403].includes(complaintsData.reason?.status)) {
         setComplaints([]);
@@ -136,7 +149,7 @@ function ScopedDataProvider({ children }) {
         setHydrated(true);
       }
     }
-  }, [user?.id, syncMemberPermissions]);
+  }, [user?.id, syncMemberPermissions, showToast]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -212,7 +225,7 @@ function ScopedDataProvider({ children }) {
 
   const visibleComplaints = ['owner', 'admin'].includes(user?.role)
     ? optimisticComplaints
-    : optimisticComplaints.filter(item => item.assigned_to === user?.id || item.collaborator_ids?.includes(user?.id));
+    : optimisticComplaints.filter(item => item.assigned_to === user?.id || item.collaborator_ids?.includes(user?.id) || item.ai_handling || item.human_handoff);
   const selectedComplaint = visibleComplaints.find((c) => c.id === selectedComplaintId) || null;
 
   const updateComplaintStatus = async (id, newStatus, userActor) => {
@@ -261,6 +274,17 @@ function ScopedDataProvider({ children }) {
       messages: message ? [...(item.messages || []), message] : item.messages,
     } : item));
     showToast(assigneeId ? `Assigned to ${assigneeName}` : 'Ticket unassigned');
+    refreshAll({ background: true });
+  };
+
+  const stopAi = async (id) => {
+    const { message, ...updated } = await api.stopAi(id);
+    setComplaints(previous => previous.map(item => item.id === id ? {
+      ...item, ...updated, ai_handling: false,
+      assignee: { id: user.id, name: user.name },
+      messages: message ? [...(item.messages || []), message] : item.messages,
+    } : item));
+    showToast('AI stopped · ticket moved to manual handling');
     refreshAll({ background: true });
   };
 
@@ -385,6 +409,17 @@ function ScopedDataProvider({ children }) {
     }
   };
 
+  const syncBot = async (botId) => {
+    try {
+      const result = await api.syncBot(botId);
+      await refreshAll({ background: true });
+      showToast(result?.message || 'Telegram webhook synced');
+    } catch (err) {
+      showToast(err.message || 'Could not sync Telegram webhook', 'error');
+      throw err;
+    }
+  };
+
   const pauseBot = async (botId) => {
     try {
       await api.pauseBot(botId);
@@ -460,6 +495,7 @@ function ScopedDataProvider({ children }) {
         updateComplaintStatus,
         updateComplaintPriority,
         assignComplaint,
+        stopAi,
         changeCollaborator,
         addComplaintNote,
         replyToComplaint,
@@ -468,6 +504,7 @@ function ScopedDataProvider({ children }) {
         revokeInvitation,
         linkBot,
         activateBot,
+        syncBot,
         pauseBot,
         deleteBot,
         deleteMember,

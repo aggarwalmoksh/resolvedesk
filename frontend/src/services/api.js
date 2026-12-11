@@ -89,6 +89,7 @@ async function request(path, options = {}) {
 
 export const api = {
   aiFeatures: () => request('/features'),
+  saveAiFeatures: flags => request('/features', { method: 'PATCH', body: JSON.stringify(flags) }),
   askWorkspace: question => request('/ai/chat', { method: 'POST', body: JSON.stringify({ question }) }),
   refundReceipt: (id, messageId) => request('/ai/reviews/' + id + '/receipts/' + messageId),
   refundReview: id => request('/ai/reviews/' + id),
@@ -108,6 +109,7 @@ export const api = {
   linkBot: (bot_token, bot_title, idempotencyKey) =>
     request('/bots', { method: 'POST', body: JSON.stringify({ bot_token, bot_title }), idempotencyKey }),
   activateBot: (id) => request(`/bots/${id}/activate`, { method: 'POST' }),
+  syncBot: (id) => request(`/bots/${id}/sync`, { method: 'POST' }),
   pauseBot: (id) => request(`/bots/${id}/pause`, { method: 'POST' }),
   deleteBot: (id) => request(`/bots/${id}`, { method: 'DELETE' }),
   getComplaints: (filters = {}) => request(`/complaints?${new URLSearchParams(filters).toString()}`),
@@ -115,6 +117,7 @@ export const api = {
   updatePriority: (id, priority) => request(`/complaints/${id}/category`, { method: 'PATCH', body: JSON.stringify({ priority }) }),
   updateStatus: (id, status) => request(`/complaints/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   assignComplaint: (id, assigned_to) => request(`/complaints/${id}/assign`, { method: 'PATCH', body: JSON.stringify({ assigned_to }) }),
+  stopAi: id => request(`/complaints/${id}/stop-ai`, { method: 'POST' }),
   changeCollaborator: (id, member_ids, add) => request(`/complaints/${id}/collaborators`, { method: 'PATCH', body: JSON.stringify({ member_ids, add }) }),
   addComplaintNote: (id, text, idempotencyKey) => request(`/complaints/${id}/notes`, { method: 'POST', body: JSON.stringify({ text }), idempotencyKey }),
   replyToComplaint: (id, text, idempotencyKey) =>

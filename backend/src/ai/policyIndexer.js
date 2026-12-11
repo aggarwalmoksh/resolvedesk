@@ -15,6 +15,7 @@ export async function indexPolicyVersion(policyRow) {
     title,
     body,
     audience,
+    section_access: sectionAccess = [],
     status,
   } = policyRow;
 
@@ -50,6 +51,7 @@ export async function indexPolicyVersion(policyRow) {
     policy_id: policyId,
     version,
     chunk_index: chunk.chunkIndex,
+    section_index: chunk.sectionIndex,
     audience,
     status,
     title,
@@ -70,6 +72,7 @@ export async function indexPolicyVersion(policyRow) {
     policy_id: policyId,
     version,
     chunk_index: chunk.chunkIndex,
+    section_index: chunk.sectionIndex,
     audience,
     status,
     title,
@@ -87,6 +90,11 @@ export async function indexPolicyVersion(policyRow) {
 
   const rows = [...parentRows, ...childRows];
 
+  const scopedRows = rows.map(row => ({
+    ...row,
+    audience: sectionAccess.find(scope => scope.section_index === row.section_index)?.audience || audience,
+  }));
+
   const { error: deleteError } = await supabase
     .from('workspace_policy_chunks')
     .delete()
@@ -97,7 +105,7 @@ export async function indexPolicyVersion(policyRow) {
 
   const { error: insertError } = await supabase
     .from('workspace_policy_chunks')
-    .insert(rows);
+    .insert(scopedRows);
   if (insertError) throw new Error(`Could not persist policy chunks: ${insertError.message}`);
 
   return {

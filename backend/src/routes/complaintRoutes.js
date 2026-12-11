@@ -11,14 +11,19 @@ async function isWorkspaceAiAutoHandling(orgId) {
     const flags = await getAiFeatureFlags(orgId);
     if (!flags?.ticket_assist_enabled || !flags?.auto_reply_enabled) return false;
     if (!supabase) return false;
-    const { data } = await supabase
-      .from('workspace_policy_heads')
-      .select('policy_id')
-      .eq('org_id', orgId)
-      .not('published_version', 'is', null)
-      .eq('published_audience', 'customer')
-      .limit(1);
-    return Boolean(data?.length);
+    const latest = new Map();
+    let offset = 0;
+    while (true) {
+      const { data, error } = await supabase.from('workspace_policy_versions')
+        .select('policy_id,version,audience,section_access').eq('org_id', orgId).eq('status', 'published')
+        .order('policy_id').order('version', { ascending: false }).range(offset, offset + 499);
+      if (error) return false;
+      for (const policy of data || []) if (!latest.has(policy.policy_id)) latest.set(policy.policy_id, policy);
+      offset += data?.length || 0;
+      if (!data?.length || data.length < 500) break;
+    }
+    return Boolean([...latest.values()].some(policy => policy.audience === 'customer' ||
+      policy.section_access?.some(scope => scope.audience === 'customer')));
   } catch {
     return false;
   }
@@ -45,7 +50,7 @@ router.get('/', async (req, res, next) => {
     const complaints = await store.getComplaints(req.org.id, {
       status,
       category,
-      participant_id: complaintAssigneeScope(req.user),
+      participant_id: undefined,
       assigned_to,
       bot_id,
       search
@@ -59,11 +64,15 @@ router.get('/', async (req, res, next) => {
       const assignee = c.assignee || (c.assigned_to ? await store.getUserById(c.assigned_to, req.org.id) : null);
       const bot = c.bots || await store.getBotById(c.bot_id, req.org.id);
       const messages = await store.getMessagesByComplaint(c.id, req.org.id);
+      const humanHandoff = Boolean(c.assigned_to && messages.some(message =>
+        message.sender_type === 'agent' && message.sender_id === 'assistant' &&
+        Date.now() - Date.parse(message.created_at || '') < 60_000));
 
       const { customers, bots, assignee: joinedAssignee, ...fields } = c;
       return {
         ...fields,
         ai_handling: isAiHandlingComplaint(c, aiActive),
+        human_handoff: humanHandoff,
         customer: customer ? {
           id: customer.id,
           name: [customer.first_name, customer.last_name].filter(Boolean).join(' ') || customer.username || 'Customer',
@@ -83,11 +92,12 @@ router.get('/', async (req, res, next) => {
         messages: messages || []
       };
     }));
+    const visible = ['owner', 'admin'].includes(req.user.role) ? enriched : enriched.filter(c => c.assigned_to === req.user.id || c.collaborator_ids?.includes(req.user.id) || c.ai_handling || c.human_handoff);
 
     res.json({
       status: 'success',
-      count: enriched.length,
-      data: enriched
+      count: visible.length,
+      data: visible
     });
   } catch (error) { next(error); }
 });
@@ -98,7 +108,11 @@ router.get('/', async (req, res, next) => {
  */
 router.get('/:id', async (req, res, next) => {
   try {
-    const complaint = await store.getComplaintById(req.params.id, req.org.id, complaintAssigneeScope(req.user));
+    let complaint = await store.getComplaintById(req.params.id, req.org.id, complaintAssigneeScope(req.user));
+    if (!complaint && !['owner', 'admin'].includes(req.user.role)) {
+      const candidate = await store.getComplaintById(req.params.id, req.org.id);
+      if (candidate && isAiHandlingComplaint(candidate, await isWorkspaceAiAutoHandling(req.org.id))) complaint = candidate;
+    }
     if (!complaint) {
       return res.status(404).json({ error: 'Complaint not found' });
     }
@@ -214,6 +228,25 @@ router.patch('/:id/assign', async (req, res, next) => {
       complaint_id: complaint.id, sender_type: 'system', sender_id: req.user.id,
       sender_name: 'System',
       message_text: assignee ? `Ticket assigned to ${assignee.name} by ${req.user.name}.` : `Ticket unassigned by ${req.user.name}.`,
+    });
+    res.json({ status: 'success', data: { ...updated, message } });
+  } catch (error) { next(error); }
+});
+
+router.post('/:id/stop-ai', requirePermission('can_stop_ai'), async (req, res, next) => {
+  try {
+    const complaint = await store.getComplaintById(req.params.id, req.org.id);
+    if (!complaint || !isAiHandlingComplaint(complaint, await isWorkspaceAiAutoHandling(req.org.id))) {
+      return res.status(409).json({ error: 'AI is no longer handling this ticket. Refresh and try again.' });
+    }
+    const updated = await store.updateComplaint(complaint.id, {
+      assigned_to: req.user.id,
+      status: 'in_progress',
+    }, req.org.id, undefined, complaint);
+    if (!updated) return res.status(409).json({ error: 'The ticket changed. Refresh and try again.' });
+    const message = await store.addMessage({
+      org_id: req.org.id, complaint_id: complaint.id, sender_type: 'system', sender_id: req.user.id,
+      sender_name: 'System', message_text: `AI stopped by ${req.user.name}. Ticket moved to manual handling.`,
     });
     res.json({ status: 'success', data: { ...updated, message } });
   } catch (error) { next(error); }

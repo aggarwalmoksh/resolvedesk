@@ -86,6 +86,8 @@ export function ComplaintsView({ onSelectComplaint: selectComplaint } = {}) {
               <span className="rd-initial" aria-hidden>{(item.customer?.name || 'Customer').slice(0, 1)}</span>
               <span className="rd-row-subject"><strong>{item.title || item.description || 'Telegram complaint'}</strong>
                 <small>{item.customer?.name || 'Telegram customer'}{item.category && ` · ${CATEGORY_LABEL[item.category] || item.category}`}</small>
+                {item.ai_handling && <span className="rd-ai-working"><i /> AI in progress</span>}
+                {item.human_handoff && <span className="rd-handoff-chip">Human handoff · ready for review</span>}
                 <span className="rd-priority" data-priority={item.priority}>{PRIORITY_LABEL[item.priority] || 'Unset'} priority</span></span>
               <span className="rd-row-assignee">{item.assignee?.name || 'Unassigned'}</span>
               <span className="rd-row-status" data-status={item.status}><i />{STATUS_LABEL[item.status] || item.status}</span>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActionButton } from '../../ui/ActionButton';
-import { ArrowRight, MessageCircle, Plus, Radio, Trash2 } from 'lucide-react';
+import { ArrowRight, MessageCircle, Plus, Radio, RefreshCw, Trash2 } from 'lucide-react';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { countInProgressBy } from '../../lib/ticketCounts';
@@ -9,7 +9,7 @@ import { PageHeading } from '../../workspace/controls';
 import { ConnectBotDialog } from './ConnectBotDialog';
 
 export function BotsView() {
-  const { bots, complaints, complaintError, activateBot, pauseBot, deleteBot } = useData();
+  const { bots, complaints, complaintError, activateBot, pauseBot, syncBot, deleteBot } = useData();
   const { can, user } = useAuth();
   const [open, setOpen] = useState(false);
   const manage = can('can_manage_bots');
@@ -30,7 +30,7 @@ export function BotsView() {
               {complaintError ? 'Ticket count unavailable' : `${inProgressByBot.get(bot.id) ?? 0} in progress`}
             </small>}</div>
             <span className="rd-row-status" data-status={online ? 'resolved' : 'pending'}><i />{bot.status}</span>
-            {manage && <><button className="rd-secondary" onClick={() => online ? pauseBot(bot.id) : activateBot(bot.id)}>{online ? 'Pause' : 'Activate'}</button>
+            {manage && <><button className="rd-secondary" onClick={() => syncBot(bot.id)}><RefreshCw aria-hidden /> Sync</button><button className="rd-secondary" onClick={() => online ? pauseBot(bot.id) : activateBot(bot.id)}>{online ? 'Pause' : 'Activate'}</button>
               <button className="rd-icon-button" aria-label={`Remove ${bot.bot_title || bot.bot_username}`} onClick={() => deleteBot(bot.id)}><Trash2 aria-hidden /></button></>}
           </li>;
         })}</ul> : <div className="rd-empty"><MessageCircle aria-hidden /><h2>No Telegram bots connected</h2></div>}

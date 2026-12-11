@@ -13,9 +13,9 @@ export const PLANS = {
 };
 
 export const DEFAULT_PERMISSIONS = {
-  owner: { can_reply: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
-  admin: { can_reply: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
-  agent: { can_reply: true, can_update_status: true, can_assign: false, can_manage_team: false, can_manage_bots: false, can_view_analytics: true }
+  owner: { can_reply: true, can_stop_ai: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
+  admin: { can_reply: true, can_stop_ai: true, can_update_status: true, can_assign: true, can_manage_team: true, can_manage_bots: true, can_view_analytics: true },
+  agent: { can_reply: true, can_stop_ai: false, can_update_status: true, can_assign: false, can_manage_team: false, can_manage_bots: false, can_view_analytics: true }
 };
 
 function db() {
