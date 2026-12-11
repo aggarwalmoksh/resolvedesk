@@ -173,14 +173,11 @@ export default function LandingPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              to="/app/sign-in"
-              className="text-sm font-medium text-text-secondary hover:text-text-primary transition px-3 py-2 min-h-[44px] flex items-center"
+              to="/app"
+              className="btn btn-primary btn-sm min-h-[40px] px-4 shadow-sm"
             >
-              Sign in
+              Dashboard
             </Link>
-            {/* 10% Coral Accent CTA Button */}
-            <ActionButton to="/app/sign-up" className="btn btn-primary btn-sm min-h-[40px] px-4 shadow-sm"
-              label="Start Free" hover="Sign up" pressed="Opening…" />
           </div>
         </div>
       </header>
@@ -673,8 +670,7 @@ export default function LandingPage() {
               <div>
                 <h2>Workspace</h2>
                 <ul>
-                  <li><Link to="/app/sign-in">Sign in</Link></li>
-                  <li><Link to="/app/sign-up">Create workspace</Link></li>
+                  <li><Link to="/app">Dashboard</Link></li>
                 </ul>
               </div>
               <div>

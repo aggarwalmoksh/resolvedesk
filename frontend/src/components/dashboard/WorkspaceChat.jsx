@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowUpRight,
   Check,
-  ChevronDown,
   Copy,
   Database,
   FileText,
@@ -112,53 +111,6 @@ function AnswerBody({ text }) {
         ),
       )}
     </div>
-  );
-}
-
-function BreakdownGroup({ label, map }) {
-  const entries = Object.entries(map || {})
-    .filter(([, count]) => count > 0)
-    .sort((a, b) => b[1] - a[1]);
-  if (!entries.length) return null;
-
-  const maxCount = Math.max(...entries.map(([, count]) => count), 1);
-
-  return (
-    <div className="rd-chat-breakdown-group">
-      <h4>{label}</h4>
-      <ul>
-        {entries.map(([key, count]) => (
-          <li key={key}>
-            <div className="rd-chat-breakdown-row">
-              <span>{key.replace(/_/g, ' ')}</span>
-              <strong>{count}</strong>
-            </div>
-            <div className="rd-chat-breakdown-bar" aria-hidden="true">
-              <span style={{ width: `${Math.max(8, Math.round((count / maxCount) * 100))}%` }} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function StatsSummary({ stats }) {
-  if (!stats || !(stats.total > 0)) return null;
-
-  return (
-    <section className="rd-chat-stats" aria-label="Ticket breakdown">
-      <div className="rd-chat-stats-head">
-        <span>Matched tickets</span>
-        <strong>{stats.total}</strong>
-      </div>
-      <div className="rd-chat-stats-grid">
-        <BreakdownGroup label="Category" map={stats.byCategory} />
-        <BreakdownGroup label="Priority" map={stats.byPriority} />
-        <BreakdownGroup label="Status" map={stats.byStatus} />
-        <BreakdownGroup label="Assignee" map={stats.byAssignee} />
-      </div>
-    </section>
   );
 }
 
@@ -481,36 +433,8 @@ export function WorkspaceChat({ onClose, titleId: externalTitleId }) {
 
                         <AnswerBody text={item.data.answer} />
 
-                        <StatsSummary stats={item.data.stats} />
                         <ComplaintResults complaints={item.data.complaints} />
 
-                        {item.data.citations?.length > 0 && (
-                          <div className="rd-chat-citations">
-                            <span className="rd-chat-citations-label">
-                              Sources · {item.data.citations.length}
-                            </span>
-                            <div className="rd-chat-citation-list">
-                              {item.data.citations.map((p, idx) => (
-                                <details
-                                  key={`${p.policyId}-${p.section}-${idx}`}
-                                  className="rd-chat-citation"
-                                >
-                                  <summary>
-                                    <div className="rd-chat-citation-title">
-                                      <strong>{p.title}</strong>
-                                      <span>
-                                        v{p.version} · {p.section}
-                                        {p.matchType ? ` · ${p.matchType}` : ''}
-                                      </span>
-                                    </div>
-                                    <ChevronDown aria-hidden="true" />
-                                  </summary>
-                                  <p>{p.excerpt}</p>
-                                </details>
-                              ))}
-                            </div>
-                          </div>
-                        )}
                       </>
                     )}
                   </div>
