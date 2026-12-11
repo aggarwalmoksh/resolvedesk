@@ -1,4 +1,4 @@
-import { handleAutoTurn, isAutoReplyActiveForTurn, wrongItemFollowup } from './autoResolution.js';
+import { handleAutoTurn, isAutoReplyActiveForTurn } from './autoResolution.js';
 import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 import { searchPublishedPolicies } from './policies.js';
@@ -15,14 +15,6 @@ export async function buildAssistNote({ orgId, refund, history, latest }, { sear
   }).catch(() => []);
   if (!refund)
     note = 'Staff review needed. No supported answer is available.';
-  // Wrong-item tickets have a clear, short evidence request. Keep the private
-  // assist aligned with the customer-facing AI flow instead of generating a
-  // long speculative draft.
-  const wrongItem = !refund && wrongItemFollowup(history, latest);
-  if (wrongItem?.action === 'ask_for_details') {
-    const matching = policies.filter(p => /wrong item|incorrect item|shipping label|photograph|photo/i.test(p.excerpt || ''));
-    return `Suggested customer reply: ${wrongItem.reply}\nPolicy references: ${matching.map(p => `${p.title} v${p.version}, ${p.section}`).join('; ') || 'No verified policy reference.'}`;
-  }
   let cited = [];
   if (policies.length) {
     const fields = refund

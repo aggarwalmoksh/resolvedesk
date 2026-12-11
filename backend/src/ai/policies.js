@@ -45,10 +45,14 @@ async function searchScopedVersions({ orgId, audience, query }) {
 export async function searchPublishedPolicies({ orgId, audience, query }) {
   if (!supabase) return store.searchPolicies({ orgId, audience, query });
   if (hybridEnabled(orgId)) {
-    const [ranked, scoped] = await Promise.all([
-      hybridSearch({ orgId, audience, query }),
-      searchScopedVersions({ orgId, audience, query }),
-    ]);
+    const scoped = await searchScopedVersions({ orgId, audience, query });
+    let ranked = [];
+    try {
+      ranked = await hybridSearch({ orgId, audience, query });
+    } catch (error) {
+      console.warn('[AI] Hybrid policy search unavailable; using scoped policy results.', error?.code || error?.name || 'unknown');
+      return scoped;
+    }
     const merged = [...ranked, ...scoped];
     return merged.filter((row, index) => merged.findIndex(candidate =>
       candidate.policyId === row.policyId && candidate.version === row.version && candidate.section === row.section && candidate.excerpt === row.excerpt,
