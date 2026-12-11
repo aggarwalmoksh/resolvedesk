@@ -2,11 +2,27 @@ import { supabase } from '../db/supabase.js';
 import { chunkPolicyDocument } from './chunking.js';
 import { embedBatch, formatPgVector, getEmbeddingConfig, embedDocument } from './embeddings.js';
 
+const workspaceIndexChecks = new Map();
+const indexingVersions = new Map();
+const INDEX_CHECK_TTL_MS = 5 * 60 * 1000;
+
 /**
  * Chunk, embed, and persist vector + FTS index rows for a policy version.
  * Uses parent-child chunking: embed children only, store parents for context.
  */
 export async function indexPolicyVersion(policyRow) {
+  const key = `${policyRow?.org_id}:${policyRow?.policy_id}:${policyRow?.version}`;
+  if (indexingVersions.has(key)) return indexingVersions.get(key);
+  const job = indexPolicyVersionNow(policyRow);
+  indexingVersions.set(key, job);
+  try {
+    return await job;
+  } finally {
+    if (indexingVersions.get(key) === job) indexingVersions.delete(key);
+  }
+}
+
+async function indexPolicyVersionNow(policyRow) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const {
     org_id: orgId,
@@ -108,6 +124,8 @@ export async function indexPolicyVersion(policyRow) {
     .insert(scopedRows);
   if (insertError) throw new Error(`Could not persist policy chunks: ${insertError.message}`);
 
+  workspaceIndexChecks.delete(orgId);
+
   return {
     chunkCount: rows.length,
     embeddedCount: childVectors ? children.length : 0,
@@ -115,6 +133,57 @@ export async function indexPolicyVersion(policyRow) {
     parentCount: parents.length,
     childCount: children.length,
   };
+}
+
+/**
+ * Repair missing indexes for published policies on first use in a workspace.
+ * This backfills policies that existed before RAG was enabled without requiring
+ * workspace IDs to be added to deployment configuration.
+ */
+export async function ensurePublishedPoliciesIndexed(orgId) {
+  if (!supabase || !orgId) return;
+  const cached = workspaceIndexChecks.get(orgId);
+  if (cached && Date.now() - cached.checkedAt < INDEX_CHECK_TTL_MS) return cached.promise;
+
+  const promise = (async () => {
+    const latestByPolicy = new Map();
+    let offset = 0;
+    while (true) {
+      const { data, error } = await supabase.from('workspace_policy_versions')
+        .select('*').eq('org_id', orgId).eq('status', 'published')
+        .order('policy_id').order('version', { ascending: false }).range(offset, offset + 499);
+      if (error) throw new Error('Could not load published policies for index repair.');
+      for (const row of data || []) if (!latestByPolicy.has(row.policy_id)) latestByPolicy.set(row.policy_id, row);
+      offset += data?.length || 0;
+      if (!data?.length || data.length < 500) break;
+    }
+    if (!latestByPolicy.size) return;
+
+    const indexedChildren = new Set();
+    offset = 0;
+    while (true) {
+      const { data, error } = await supabase.from('workspace_policy_chunks')
+        .select('policy_id,version,is_parent').eq('org_id', orgId)
+        .eq('is_parent', false).range(offset, offset + 999);
+      if (error) throw new Error('Could not check published policy indexes.');
+      for (const row of data || []) indexedChildren.add(`${row.policy_id}:${row.version}`);
+      offset += data?.length || 0;
+      if (!data?.length || data.length < 1000) break;
+    }
+
+    for (const [policyId, policy] of latestByPolicy) {
+      if (!indexedChildren.has(`${policyId}:${policy.version}`)) await indexPolicyVersion(policy);
+    }
+  })();
+
+  workspaceIndexChecks.set(orgId, { checkedAt: Date.now(), promise });
+  try {
+    await promise;
+    workspaceIndexChecks.set(orgId, { checkedAt: Date.now(), promise: Promise.resolve() });
+  } catch (error) {
+    workspaceIndexChecks.delete(orgId);
+    throw error;
+  }
 }
 
 /**

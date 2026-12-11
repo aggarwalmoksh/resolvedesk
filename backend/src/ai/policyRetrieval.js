@@ -4,18 +4,16 @@ import { embedBatch, formatPgVector, getEmbeddingConfig } from './embeddings.js'
 import { rewriteQuerySync } from './queryRewriter.js';
 import { rerankCandidates } from './reranker.js';
 
-const enabledOrgs = () => (process.env.AI_ENABLED_WORKSPACE_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
-
-// AI-enabled workspaces use hybrid retrieval by default; the allowlist remains
-// the rollout boundary and the database RPC enforces tenant/audience isolation.
-export const hybridEnabled = orgId => enabledOrgs().includes(orgId);
+// RAG is available to every workspace. The retrieval RPC scopes every query by
+// org_id and audience; AI feature flags control whether an AI flow may call it.
+export const hybridEnabled = orgId => typeof orgId === 'string' && orgId.length > 0;
 
 // Policy publication indexes the active revision. Keep the legacy startup hook
 // harmless for deployments that still import it; new retrieval uses the
 // versioned parent/child workspace_policy_chunks index.
 export function indexingOrgs() {
-  const optedIn = (process.env.AI_POLICY_INDEX_WORKSPACE_IDS || '').split(',').map(id => id.trim());
-  return enabledOrgs().filter(id => hybridEnabled(id) && optedIn.includes(id));
+  // Policy indexing is event-driven on publish and repaired on first retrieval.
+  return [];
 }
 
 export function startPolicyIndexer() {

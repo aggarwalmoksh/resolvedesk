@@ -2,6 +2,7 @@ import { supabase } from '../db/supabase.js';
 import { store } from '../db/store.js';
 
 import { hybridEnabled, hybridSearch } from './policyRetrieval.js';
+import { ensurePublishedPoliciesIndexed } from './policyIndexer.js';
 import { rewriteQuerySync } from './queryRewriter.js';
 import { splitPolicySections } from '../../../shared/policySections.js';
 
@@ -47,6 +48,7 @@ export async function searchPublishedPolicies({ orgId, audience, query }) {
   if (!supabase) return store.searchPolicies({ orgId, audience, query });
   if (hybridEnabled(orgId)) {
     try {
+      await ensurePublishedPoliciesIndexed(orgId);
       const ranked = await hybridSearch({ orgId, audience, query });
       if (ranked.length) return ranked;
     } catch (error) {
