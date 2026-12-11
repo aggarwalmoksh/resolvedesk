@@ -62,12 +62,36 @@ export function wrongItemFollowup(history, latest) {
   return { action: 'refund_handoff', refs: [], reply: 'Thanks, I have your order number and the photo you sent. I’m sending the mismatch to our team so they can review the item and next steps.' };
 }
 
+function missingDeliveryFollowup(history, latest) {
+  const text = customerHistory(history, latest);
+  if (!/\b(?:didn['’]?t (?:receive|get)|did not (?:receive|get)|haven['’]?t (?:received|got)|have not (?:received|got)|never received|not delivered|hasn['’]?t arrived|has not arrived|where is my (?:order|package|parcel)|missing (?:order|package|parcel)|still waiting for (?:my )?(?:order|package|parcel))\b/i.test(text)) return null;
+  if (/\b(?:speak|talk|connect|transfer|want|need|request)\s+(?:to\s+)?(?:a\s+)?(?:human|agent|person|representative)\b/i.test(latest) ||
+      /\b(?:refund|money back|reimburse|chargeback|fraud|unauthori[sz]ed|legal|injur(?:y|ed)|safety emergency)\b/i.test(latest) ||
+      /\b(?:i (?:do not|don't|cannot|can't|can not) (?:have|find|remember|access|provide|share)|i am unable to)\b[\s\S]{0,45}\b(?:order (?:number|id)|tracking)\b/i.test(latest)) return null;
+
+  const orderProvided = hasOrderReference(text);
+  const trackingProvided = /\b(?:tracking (?:says|shows|update|status)|marked (?:as )?delivered|delivered on|carrier says|delivery update)\b/i.test(text);
+  let missing;
+  if (!orderProvided && !trackingProvided) missing = 'your order number and the latest tracking update you can see';
+  else if (!orderProvided) missing = 'your order number';
+  else if (!trackingProvided) missing = 'the latest tracking update, or the date it was marked delivered';
+  else return null;
+
+  const acknowledged = /^\s*(?:ok(?:ay)?|sure|yes|alright|got it|thanks|thank you)[!.\s]*$/i.test(latest);
+  const alreadyAsked = history.some(message => message.speaker === 'agent' && /order number|tracking update/i.test(message.text));
+  const prefix = acknowledged && alreadyAsked ? 'Thanks. I still need ' : 'I’m sorry your order hasn’t arrived. Could you share ';
+  const suffix = acknowledged && alreadyAsked ? ' so I can guide you on the next step?' : '?';
+  return { action: 'ask_for_details', refs: [], reply: `${prefix}${missing}${suffix}` };
+}
+
 function fallbackPlan({ latest, history, refund }) {
   const wrongItem = wrongItemFollowup(history, latest);
   if (wrongItem) return wrongItem;
   if (refund && !hasOrderReference(customerHistory(history, latest))) {
     return { action: 'ask_for_details', refs: [], reply: 'Could you share your order number so I can understand the refund request?' };
   }
+  const delivery = missingDeliveryFollowup(history, latest);
+  if (delivery) return delivery;
   return { action: refund ? 'refund_handoff' : 'human_handoff', refs: [], reply: '' };
 }
 
@@ -81,6 +105,8 @@ export async function chooseAction({ orgId, latest, history, refund }, { search 
     const policyRequiresPhotos = /wrong item|incorrect item|damaged/i.test(policyEvidence) &&
       /photo|photograph/i.test(policyEvidence) && /shipping label/i.test(policyEvidence);
     if (wrongItem?.action === 'ask_for_details' || (wrongItem?.action === 'refund_handoff' && policyRequiresPhotos)) return wrongItem;
+    const delivery = !refund && missingDeliveryFollowup(history, latest);
+    if (delivery) return delivery;
     if (!policies?.length) console.warn('[AI] No customer policy passages found for workspace', orgId);
     const result = await infer({
       schemaName: 'ticket_resolution',
